@@ -242,7 +242,7 @@ const VIEW_ENTER_DONE_MS =
   VIEW_ENTER_STAGGER_CAP * VIEW_INDEX_STAGGER_MS + VIEW_INDEX_RULE_DELAY_MS + VIEW_INDEX_RULE_MS + 40;
 /** Desktop list "W" entrance. Keep in sync with the `--w-*` knobs on `.wBar` in the SCSS. */
 const VIEW_W_SWEEP_MS = 2400;
-const VIEW_W_WRITE_MS = 1200;
+const VIEW_W_WRITE_MS = 1000;
 const VIEW_W_DONE_MS = VIEW_W_SWEEP_MS + VIEW_W_WRITE_MS + 40;
 const LIST_PAGE_LOCK_S = 0.42;
 const PREVIEW_INTRO_TAIL_MS = 220;
