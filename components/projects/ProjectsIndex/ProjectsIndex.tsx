@@ -456,7 +456,12 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
   const pinList = pinListRef.current;
   previewDismissedRef.current = previewDismissed;
   filterMenuOpenRef.current = filterMenuOpen;
-  const showFollowPreview = isList && !isMobile && desktopHovering;
+  /* While the W is crossing the desktop list the rows are still covered: hold the hover highlight and
+     the follow preview back. The pointer is tracked meanwhile, so both pick up where the cursor is the
+     moment the entrance ends. */
+  const listEntrancePlaying = isList && !isMobile && !reducedMotion && !entered;
+  const listHovering = desktopHovering && !listEntrancePlaying;
+  const showFollowPreview = isList && !isMobile && listHovering;
   const showDockedPreview = isList && isMobile;
   const activeProject =
     visibleProjects.find((project) => project.slug === activeSlug) ?? visibleProjects[0];
@@ -2182,7 +2187,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
               }
               data-outgoing={leaving ? "true" : undefined}
               data-mobile-list={isMobile ? "true" : undefined}
-              data-hovering={isList && desktopHovering ? "true" : undefined}
+              data-hovering={isList && listHovering ? "true" : undefined}
               onPointerMove={isList ? handleTablePointerMove : undefined}
               onPointerLeave={isList ? handleTablePointerLeave : undefined}
               onBlurCapture={isList ? handleTableBlur : undefined}
