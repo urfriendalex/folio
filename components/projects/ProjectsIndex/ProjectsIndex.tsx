@@ -243,7 +243,28 @@ const VIEW_ENTER_DONE_MS =
 /** Desktop list "W" entrance. Passed to the SCSS as `--w-ms` / `--w-write-ms` on the table. */
 const VIEW_W_SWEEP_MS = 1600; // one tile's trip across the row
 const VIEW_W_WRITE_MS = 660; // first tile leaving → last tile leaving; sets how wide the letter gets
-const VIEW_W_DONE_MS = VIEW_W_SWEEP_MS + VIEW_W_WRITE_MS + 40;
+/** Past this row width the letter stops growing with the screen, or on an ultrawide it turns into a
+    flat zigzag of very long tiles crossing at twice the speed. */
+const VIEW_W_FULL_WIDTH_PX = 1700;
+const VIEW_W_MIN_SCALE = 0.4;
+
+type WTiming = { scale: number; sweepMs: number; writeMs: number };
+
+const VIEW_W_DEFAULT: WTiming = { scale: 1, sweepMs: VIEW_W_SWEEP_MS, writeMs: VIEW_W_WRITE_MS };
+
+/** `scale` is the letter's share of the row (and of the tile width) against the default. The trip gets
+    a little longer on wide rows so the tiles do not have to move much faster, and the launch window
+    shrinks with the letter: its width on screen follows writeMs / sweepMs. */
+function wTimingForWidth(width: number): WTiming {
+  const scale = Math.min(1, Math.max(VIEW_W_MIN_SCALE, VIEW_W_FULL_WIDTH_PX / Math.max(1, width)));
+  if (scale === 1) {
+    return VIEW_W_DEFAULT;
+  }
+
+  const sweepMs = Math.round(VIEW_W_SWEEP_MS * scale ** -0.4);
+  const writeMs = Math.round((VIEW_W_WRITE_MS * scale * sweepMs) / VIEW_W_SWEEP_MS);
+  return { scale: Math.round(scale * 1000) / 1000, sweepMs, writeMs };
+}
 const LIST_PAGE_LOCK_S = 0.42;
 const PREVIEW_INTRO_TAIL_MS = 220;
 const PREVIEW_SWIPE_RATIO = 0.28;
@@ -338,6 +359,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
   const [leaving, setLeaving] = useState(false);
   const [pendingView, setPendingView] = useState<IndexView | null>(null);
   const [entered, setEntered] = useState(false);
+  const [wTiming, setWTiming] = useState<WTiming>(VIEW_W_DEFAULT);
   const [layoutEpoch, setLayoutEpoch] = useState(0);
   const pendingViewRef = useRef<IndexView | null>(null);
   const swapScrollRef = useRef(false);
@@ -579,7 +601,9 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
     setActiveSlug(filterProjectsByType(projects, fromUrl)[0]?.slug ?? "");
   }, [projects]);
 
-  useEffect(() => {
+  /* Layout effect, like the filter above: the saved view has to be in place before the first hydrated
+     paint, or the list entrance starts and is then swapped for the grid. */
+  useLayoutEffect(() => {
     const mobileQuery = window.matchMedia(MOBILE_MQ);
     const superWideQuery = window.matchMedia(SUPER_WIDE_QUERY);
     let restored = false;
@@ -1757,11 +1781,28 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
       () => {
         setEntered(true);
       },
-      view === "list" && !isMobile ? VIEW_W_DONE_MS : VIEW_ENTER_DONE_MS,
+      view === "list" && !isMobile ? wTiming.sweepMs + wTiming.writeMs + 40 : VIEW_ENTER_DONE_MS,
     );
 
     return () => window.clearTimeout(id);
-  }, [enterReady, isMobile, view, layoutEpoch, leaving, reducedMotion]);
+  }, [enterReady, isMobile, view, layoutEpoch, leaving, reducedMotion, wTiming]);
+
+  /* Size the W for the row it is about to cross, before the entrance paints. */
+  useLayoutEffect(() => {
+    if (view !== "list" || isMobile) {
+      return;
+    }
+
+    const width = tableRef.current?.clientWidth;
+    if (!width) {
+      return;
+    }
+
+    const next = wTimingForWidth(width);
+    setWTiming((current) =>
+      current.scale === next.scale && current.sweepMs === next.sweepMs ? current : next,
+    );
+  }, [enterReady, isMobile, view, layoutEpoch]);
 
   const filterItemNodes = () =>
     Array.from(
@@ -2181,8 +2222,9 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
               className={styles.table}
               style={
                 {
-                  "--w-ms": `${VIEW_W_SWEEP_MS}ms`,
-                  "--w-write-ms": `${VIEW_W_WRITE_MS}ms`,
+                  "--w-ms": `${wTiming.sweepMs}ms`,
+                  "--w-write-ms": `${wTiming.writeMs}ms`,
+                  "--w-scale": wTiming.scale,
                 } as CSSProperties
               }
               data-outgoing={leaving ? "true" : undefined}
