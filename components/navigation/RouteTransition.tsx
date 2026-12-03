@@ -6,7 +6,8 @@ import { watchLinkUnderlineLoading } from "@/lib/linkUnderlineLoading";
 import { setRoutePending } from "@/lib/useNavigationFlightLock";
 
 const ROUTE_ENTER_CLASS = "route-entering";
-const ROUTE_ENTER_MS = 260;
+/** Keep in sync with the `route-enter` animation duration in AppShell.module.scss. */
+const ROUTE_ENTER_MS = 360;
 
 /**
  * Client-only route chrome: clears the pending dim and plays a short fade on `<main>` after an
@@ -36,6 +37,14 @@ export function RouteTransition() {
     const dimmed = main ? Number.parseFloat(getComputedStyle(main).opacity) : Number.NaN;
     html.style.setProperty("--route-enter-from", String(Number.isFinite(dimmed) ? dimmed : 0.4));
     setRoutePending(null);
+    /* The dim is a CSS transition; once the enter animation takes over `opacity` the browser no longer
+       cancels it, so it keeps running underneath and shows through (a half-dimmed page that then snaps
+       back) the moment the animation is removed. End it here, where the enter fade picks up from it. */
+    main?.getAnimations().forEach((animation) => {
+      if (animation instanceof CSSTransition && animation.transitionProperty === "opacity") {
+        animation.cancel();
+      }
+    });
     html.classList.add(ROUTE_ENTER_CLASS);
 
     const timeout = window.setTimeout(() => {
