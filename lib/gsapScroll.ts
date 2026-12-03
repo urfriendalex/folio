@@ -23,13 +23,11 @@ export function registerGsapScrollTrigger() {
 
     loop.pause();
     gsap.ticker.add(tick);
-    gsap.ticker.lagSmoothing(0);
     const unsubscribe = lenis.on("scroll", ScrollTrigger.update);
 
     return () => {
       unsubscribe?.();
       gsap.ticker.remove(tick);
-      gsap.ticker.lagSmoothing(500, 33);
       loop.resume();
     };
   });
