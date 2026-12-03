@@ -240,6 +240,11 @@ const VIEW_INDEX_RULE_MS = 640;
 const VIEW_INDEX_RULE_DELAY_MS = 0;
 const VIEW_ENTER_DONE_MS =
   VIEW_ENTER_STAGGER_CAP * VIEW_INDEX_STAGGER_MS + VIEW_INDEX_RULE_DELAY_MS + VIEW_INDEX_RULE_MS + 40;
+/** Desktop list "W" entrance. Keep in sync with the `--w-*` knobs on `.wBar` in the SCSS. */
+const VIEW_W_ROW_CAP = 16;
+const VIEW_W_SWEEP_MS = 2600;
+const VIEW_W_ROW_LAG_MS = 20;
+const VIEW_W_DONE_MS = VIEW_W_SWEEP_MS + VIEW_W_ROW_CAP * VIEW_W_ROW_LAG_MS + 40;
 const LIST_PAGE_LOCK_S = 0.42;
 const PREVIEW_INTRO_TAIL_MS = 220;
 const PREVIEW_SWIPE_RATIO = 0.28;
@@ -1744,12 +1749,15 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
       return;
     }
 
-    const id = window.setTimeout(() => {
-      setEntered(true);
-    }, VIEW_ENTER_DONE_MS);
+    const id = window.setTimeout(
+      () => {
+        setEntered(true);
+      },
+      view === "list" && !isMobile ? VIEW_W_DONE_MS : VIEW_ENTER_DONE_MS,
+    );
 
     return () => window.clearTimeout(id);
-  }, [enterReady, view, layoutEpoch, leaving, reducedMotion]);
+  }, [enterReady, isMobile, view, layoutEpoch, leaving, reducedMotion]);
 
   const filterItemNodes = () =>
     Array.from(
@@ -2188,6 +2196,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
                     style={
                       {
                         "--item-index": Math.min(index, VIEW_ENTER_STAGGER_CAP),
+                        "--w-row": Math.min(index, VIEW_W_ROW_CAP),
                         /* 0 on the first row, 1 on the last: how far down the "W" this row sits. */
                         "--w-t": visibleProjects.length > 1 ? index / (visibleProjects.length - 1) : 0,
                       } as CSSProperties

@@ -438,15 +438,21 @@
    stacked rows read as \/\/. Every block grows from no width to its own while the whole letter
    travels left to right; a cover in the page colour is pinned to the first stroke, so the row (text
    and rule) appears behind the letter as it passes. Transform-only, so it stays on the compositor.
-   Must finish inside VIEW_ENTER_DONE_MS (ProjectsIndex.tsx), when `data-entered` ends it. */
+   The blocks appear top to bottom and stroke by stroke left to right, each a beat after the last; the
+   letter itself travels as one shape, lower rows trailing a little so it leans into the move.
+   `data-entered` ends it after VIEW_W_DONE_MS (ProjectsIndex.tsx): keep the timings below in sync. */
 .wBar {
   /* Tuning knobs. Widths and distances are in row widths (1cqw = 1% of the row). */
   --w-stroke: 6.5cqw; /* block width */
   --w-from: -34cqw; /* where the letter starts, relative to its resting place */
   --w-to: 106cqw; /* how far it travels; far enough for the first stroke to leave the row */
-  --w-ms: 1040ms; /* whole sweep */
-  --w-grow-ms: 420ms; /* each block: no width → full width */
-  --w-ease: cubic-bezier(0.45, 0, 0.25, 1);
+  --w-ms: 2600ms; /* the letter's trip across */
+  --w-row-lag: 20ms; /* travel: each row trails the one above by this much (the lean) */
+  --w-grow-ms: 500ms; /* each block: no width → full width */
+  --w-row-stagger: 35ms; /* appearing, top to bottom: each row this much after the one above */
+  --w-stroke-stagger: 120ms; /* appearing, left to right: each stroke this much after the last */
+  --w-travel-delay: calc(var(--w-row, 0) * var(--w-row-lag));
+  --w-ease: cubic-bezier(0.4, 0, 0.6, 1);
 
   position: absolute;
   inset: 0;
@@ -474,6 +480,9 @@
   animation:
     wTravel var(--w-ms) var(--w-ease) both,
     wGrow var(--w-grow-ms) var(--ease-out) both;
+  animation-delay:
+    var(--w-travel-delay),
+    calc(var(--w-row, 0) * var(--w-row-stagger) + var(--w-k) * var(--w-stroke-stagger));
 }
 
 /* Hides everything to the right of the first stroke; travels with it. */
@@ -483,21 +492,26 @@
   width: 200cqw;
   background: var(--bg-color);
   animation: wTravel var(--w-ms) var(--w-ease) both;
+  animation-delay: var(--w-travel-delay);
 }
 
 .wStroke[data-stroke="1"] {
+  --w-k: 0;
   --w-x: calc(var(--w-t, 0) * 0.25);
 }
 
 .wStroke[data-stroke="2"] {
+  --w-k: 1;
   --w-x: calc(0.5 - var(--w-t, 0) * 0.25);
 }
 
 .wStroke[data-stroke="3"] {
+  --w-k: 2;
   --w-x: calc(0.5 + var(--w-t, 0) * 0.25);
 }
 
 .wStroke[data-stroke="4"] {
+  --w-k: 3;
   --w-x: calc(1 - var(--w-t, 0) * 0.25);
 }
 
