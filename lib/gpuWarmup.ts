@@ -79,6 +79,8 @@ export function runGpuWarmup(): () => void {
 
   const root = document.createElement("div");
   root.setAttribute("aria-hidden", "true");
+  /* Lets the preloader's asset tracker ignore the sample images (see usePreloaderAssets). */
+  root.setAttribute("data-gpu-warmup", "true");
   root.style.cssText = `position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;z-index:${WARM_Z_INDEX};`;
 
   /* Every sample kind is stacked in the same slot per variant: an off-screen layer is never drawn, so
