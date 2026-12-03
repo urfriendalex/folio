@@ -459,11 +459,9 @@
 .wBar {
   /* Tuning knobs. Widths are in row widths (1cqw = 1% of the row). */
   --w-stroke: calc(6.5cqw * var(--w-scale, 1)); /* tile width at full size; --w-scale < 1 on very wide rows */
-  --w-grow-ms: 700ms; /* setting off: no width → full width, about as long as it takes to get up to speed */
-  /* Slow first, so a tile is still thin while it is close to the one ahead of it. */
-  --w-grow-ease: cubic-bezier(0.55, 0, 0.6, 1);
+  --w-grow-ms: 360ms; /* setting off: no width → full width */
   --w-shrink-ms: 360ms; /* arriving: full width → no width */
-  --w-ease: cubic-bezier(0.62, 0.04, 0.3, 1); /* the pull: steeper middle = more stretch between tiles */
+  --w-ease: cubic-bezier(0.65, 0, 0.3, 1); /* the pull: steeper middle = more stretch between tiles */
   /* No long tail: the trip is already settling, and a slow finish leaves a 1px sliver hanging. */
   --w-shrink-ease: cubic-bezier(0.4, 0, 0.7, 1);
 
@@ -492,7 +490,7 @@
   transform-origin: left center;
   animation:
     wTravel var(--w-ms) var(--w-ease) both,
-    wGrow var(--w-grow-ms) var(--w-grow-ease) both,
+    wGrow var(--w-grow-ms) var(--ease-out) both,
     wShrink var(--w-shrink-ms) var(--w-shrink-ease) both;
   animation-delay:
     var(--w-delay),
