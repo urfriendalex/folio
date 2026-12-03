@@ -553,8 +553,9 @@
   }
 }
 
-/* The frozen outgoing clone must not replay it (the rule above outranks the `.viewGhost` opt-out). */
-.viewGhost .table[data-mobile-list="true"] .row::before {
+/* The frozen outgoing clone (the table itself, with `.viewGhost` added) must not replay it: the rule
+   above outranks the plain `.viewGhost` opt-out. */
+.viewGhost.table[data-mobile-list="true"] .row::before {
   animation: none;
 }
 
