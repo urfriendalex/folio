@@ -10,6 +10,7 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
+  Fragment,
   type FocusEvent as ReactFocusEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
@@ -240,9 +241,11 @@ const VIEW_INDEX_RULE_MS = 640;
 const VIEW_INDEX_RULE_DELAY_MS = 0;
 const VIEW_ENTER_DONE_MS =
   VIEW_ENTER_STAGGER_CAP * VIEW_INDEX_STAGGER_MS + VIEW_INDEX_RULE_DELAY_MS + VIEW_INDEX_RULE_MS + 40;
-/** Desktop list "W" entrance. Passed to the SCSS as `--w-ms` / `--w-write-ms` on the table. */
-const VIEW_W_SWEEP_MS = 1400; // one tile's trip across the row
-const VIEW_W_WRITE_MS = 320; // first tile leaving → last tile leaving; sets how far the letter stretches
+/** Desktop list "W" entrance (see `.wBar` in the SCSS). Passed to it as custom properties. */
+const VIEW_W_SWEEP_MS = 1500; // one edge's trip across the row
+const VIEW_W_WRITE_MS = 620; // first tile leaving → last tile leaving; sets how far the letter stretches
+/** A tile's length as a share of the letter's width: its tail leaves this much of the write after its head. */
+const VIEW_W_TILE = 0.055;
 /** Past this row width the letter stops growing with the screen, or on an ultrawide it turns into a
     flat zigzag of very long tiles crossing at twice the speed. */
 const VIEW_W_FULL_WIDTH_PX = 1700;
@@ -252,9 +255,9 @@ type WTiming = { scale: number; sweepMs: number; writeMs: number };
 
 const VIEW_W_DEFAULT: WTiming = { scale: 1, sweepMs: VIEW_W_SWEEP_MS, writeMs: VIEW_W_WRITE_MS };
 
-/** `scale` is the letter's size (stretch, resting width and tile width) against the default. The trip
-    gets a little longer on wide rows so the tiles do not have to move much faster, and the launch
-    window shrinks with the letter: its stretch on screen follows writeMs / sweepMs. */
+/** `scale` is the letter's size against the default. The trip gets a little longer on wide rows so
+    the tiles do not have to move much faster, and the launch window shrinks with the letter: its
+    stretch on screen follows writeMs / sweepMs. */
 function wTimingForWidth(width: number): WTiming {
   const scale = Math.min(1, Math.max(VIEW_W_MIN_SCALE, VIEW_W_FULL_WIDTH_PX / Math.max(1, width)));
   if (scale === 1) {
@@ -265,6 +268,30 @@ function wTimingForWidth(width: number): WTiming {
   const writeMs = Math.round((VIEW_W_WRITE_MS * scale * sweepMs) / VIEW_W_SWEEP_MS);
   return { scale: Math.round(scale * 1000) / 1000, sweepMs, writeMs };
 }
+
+/** Where a row's four tiles sit across the W (0 → 1), for a row `t` of the way down (0 top, 1 bottom).
+    Two tiles less than half a tile apart would show a sliver of a gap for the whole entrance, so
+    those are pulled together until they touch, which draws them as one block. */
+function wStrokeXs(t: number): [number, number, number, number] {
+  let x1 = t * 0.25;
+  let x2 = 0.5 - t * 0.25;
+  let x3 = 0.5 + t * 0.25;
+  let x4 = 1 - t * 0.25;
+  const tooClose = (gap: number) => gap > VIEW_W_TILE && gap < VIEW_W_TILE * 1.5;
+
+  if (tooClose(x3 - x2)) {
+    x2 = 0.5 - VIEW_W_TILE / 2;
+    x3 = 0.5 + VIEW_W_TILE / 2;
+  }
+  if (tooClose(x2 - x1)) {
+    x1 = x2 - VIEW_W_TILE;
+    x4 = x3 + VIEW_W_TILE;
+  }
+
+  return [x1, x2, x3, x4];
+}
+
+const W_STROKES = [1, 2, 3, 4] as const;
 const LIST_PAGE_LOCK_S = 0.42;
 const PREVIEW_INTRO_TAIL_MS = 220;
 const PREVIEW_SWIPE_RATIO = 0.28;
@@ -1781,7 +1808,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
       () => {
         setEntered(true);
       },
-      view === "list" && !isMobile ? wTiming.sweepMs + wTiming.writeMs + 40 : VIEW_ENTER_DONE_MS,
+      view === "list" && !isMobile ? wTiming.sweepMs + wTiming.writeMs * (1 + VIEW_W_TILE) + 40 : VIEW_ENTER_DONE_MS,
     );
 
     return () => window.clearTimeout(id);
@@ -2224,7 +2251,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
                 {
                   "--w-ms": `${wTiming.sweepMs}ms`,
                   "--w-write-ms": `${wTiming.writeMs}ms`,
-                  "--w-scale": wTiming.scale,
+                  "--w-tile": VIEW_W_TILE,
                 } as CSSProperties
               }
               data-outgoing={leaving ? "true" : undefined}
@@ -2237,6 +2264,9 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
               <div role="list" aria-label={`${projectFilterLabel(filter)} projects`}>
               {visibleProjects.map((project, index) => {
                 const isActive = project.slug === activeSlug;
+                const [wX1, wX2, wX3, wX4] = wStrokeXs(
+                  visibleProjects.length > 1 ? index / (visibleProjects.length - 1) : 0,
+                );
 
                 return (
                   <IntentPrefetchLink
@@ -2248,8 +2278,10 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
                     style={
                       {
                         "--item-index": Math.min(index, VIEW_ENTER_STAGGER_CAP),
-                        /* 0 on the first row, 1 on the last: how far down the "W" this row sits. */
-                        "--w-t": visibleProjects.length > 1 ? index / (visibleProjects.length - 1) : 0,
+                        "--w-x1": wX1,
+                        "--w-x2": wX2,
+                        "--w-x3": wX3,
+                        "--w-x4": wX4,
                       } as CSSProperties
                     }
                     data-active={
@@ -2270,11 +2302,12 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
                     ref={isList ? (node) => setRowNode(project.slug, node) : undefined}
                   >
                     <span className={styles.wBar} aria-hidden="true">
-                      <span className={styles.wCover} />
-                      <span className={styles.wStroke} data-stroke="1" />
-                      <span className={styles.wStroke} data-stroke="2" />
-                      <span className={styles.wStroke} data-stroke="3" />
-                      <span className={styles.wStroke} data-stroke="4" />
+                      {W_STROKES.map((stroke) => (
+                        <Fragment key={stroke}>
+                          <span className={styles.wEdge} data-stroke={stroke} data-edge="tail" />
+                          <span className={styles.wEdge} data-stroke={stroke} data-edge="head" />
+                        </Fragment>
+                      ))}
                     </span>
                     <span className={styles.identity}>
                       <span className={styles.name} data-view-morph-title="">
