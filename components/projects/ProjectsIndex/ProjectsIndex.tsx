@@ -2188,7 +2188,8 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
                     style={
                       {
                         "--item-index": Math.min(index, VIEW_ENTER_STAGGER_CAP),
-                        "--w-row": index,
+                        /* Capped so the last row's wipe still ends inside VIEW_ENTER_DONE_MS on long lists. */
+                        "--w-row": Math.min(index, 16),
                         /* 0 on the first row, 1 on the last: how far down the "W" this row sits. */
                         "--w-t": visibleProjects.length > 1 ? index / (visibleProjects.length - 1) : 0,
                       } as CSSProperties
