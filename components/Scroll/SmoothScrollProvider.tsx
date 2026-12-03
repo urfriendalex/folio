@@ -194,6 +194,7 @@ export function SmoothScrollProvider({ children }: SmoothScrollProviderProps) {
     });
 
     window.__lenis = lenis;
+    setActiveLenis(lenis);
 
     let frameId = 0;
     const rootObserver = new MutationObserver(() => {
@@ -210,26 +211,11 @@ export function SmoothScrollProvider({ children }: SmoothScrollProviderProps) {
       frameId = window.requestAnimationFrame(frame);
     };
 
-    /* Until a route loads ScrollTrigger, Lenis runs on its own rAF loop (keeps GSAP off other routes).
-       Once ScrollTrigger binds, it pauses this loop and drives Lenis from `gsap.ticker` instead. */
-    const loop = {
-      pause() {
-        window.cancelAnimationFrame(frameId);
-        frameId = 0;
-      },
-      resume() {
-        if (!frameId) {
-          frameId = window.requestAnimationFrame(frame);
-        }
-      },
-    };
-
     if (shouldPauseSmoothScroll(root)) {
       lenis.stop();
     }
 
-    loop.resume();
-    setActiveLenis(lenis, loop);
+    frameId = window.requestAnimationFrame(frame);
     rootObserver.observe(root, { attributes: true, attributeFilter: ["class"] });
 
     return () => {

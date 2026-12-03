@@ -7,7 +7,11 @@
  *
  * This draws tiny stand-ins for those effects underneath the preloader overlay, so the compiles happen
  * while nothing is moving. The stand-ins are never visible: they sit below the opaque overlay and are
- * removed after a few frames. Once Chrome has the pipelines cached (any later visit) this costs nothing.
+ * removed after `WARM_DURATION_MS`, or as soon as the overlay starts to leave. Once Chrome has the
+ * pipelines cached (any later visit) the compiles cost nothing.
+ *
+ * Desktop only: that is where the stalls were measured, and a phone should not pay for a few hundred
+ * extra layers during its first load without evidence that it helps.
  *
  * Pipelines are keyed on more than the CSS: layer size, sub-pixel placement and blur radius each pick a
  * different shader variant, hence the size/offset matrix. Keep the samples in step with the effects
@@ -51,18 +55,24 @@ const FROST_VARIANTS: Variant[] = [68, 30, 12].flatMap((size) => [
 const YUV_SAMPLE_JPEG =
   "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYyLjExLjEwMAD/2wBDAAgUFBcUFxsbGxsbGyAeICEhISAgICAhISEkJCQqKiokJCQhISQkKCgqKi4vLisrKisvLzIyMjw8OTlGRkhWVmf/xABKAAEAAAAAAAAAAAAAAAAAAAAAAQEAAAAAAAAAAAAAAAAAAAAAEAEAAAAAAAAAAAAAAAAAAAAAEQEAAAAAAAAAAAAAAAAAAAAA/8AAEQgAEAAQAwEiAAIRAAMRAP/aAAwDAQACEQMRAD8AAA//2Q==";
 
+const DESKTOP_QUERY = "(hover: hover) and (pointer: fine)";
+
 let hasRun = false;
 
-export function runGpuWarmup() {
-  if (hasRun || typeof document === "undefined") {
-    return;
+const noop = () => undefined;
+
+/** Returns a function that removes the stand-ins early; call it before the overlay stops covering them. */
+export function runGpuWarmup(): () => void {
+  if (hasRun || typeof document === "undefined" || !window.matchMedia(DESKTOP_QUERY).matches) {
+    return noop;
   }
 
   hasRun = true;
 
   const dpr = window.devicePixelRatio || 1;
   const rootStyle = getComputedStyle(document.documentElement);
-  const glassBlur = rootStyle.getPropertyValue("--blur-glass-md").trim() || "10px";
+  const cueFrost =
+    rootStyle.getPropertyValue("--explore-cue-frost").trim() || "blur(10px) saturate(120%)";
   const taskbarShadow =
     rootStyle.getPropertyValue("--taskbar-shell-shadow").trim() ||
     "drop-shadow(0 4px 6px rgb(0 0 0 / 0.18))";
@@ -128,7 +138,7 @@ export function runGpuWarmup() {
   }
 
   // Explore cue: squircle frost over the page, plus the difference-blended label.
-  const frost = `border-radius:22%;corner-shape:squircle;background:rgb(255 255 255 / 0.08);-webkit-backdrop-filter:blur(${glassBlur}) saturate(120%);backdrop-filter:blur(${glassBlur}) saturate(120%);`;
+  const frost = `border-radius:22%;corner-shape:squircle;background:rgb(255 255 255 / 0.08);-webkit-backdrop-filter:${cueFrost};backdrop-filter:${cueFrost};`;
   add(FROST_VARIANTS, frost, "");
   // The cue grows from nothing, and its squircle is drawn by a different path renderer as it does.
   const grow = document.createElement("style");
@@ -189,7 +199,12 @@ export function runGpuWarmup() {
 
   document.body.appendChild(root);
 
-  window.setTimeout(() => {
+  const timer = window.setTimeout(() => {
     root.remove();
   }, WARM_DURATION_MS);
+
+  return () => {
+    window.clearTimeout(timer);
+    root.remove();
+  };
 }

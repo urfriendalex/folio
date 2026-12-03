@@ -38,6 +38,7 @@ export function Preloader({ onDone, replay = false }: PreloaderProps) {
   const asciiRevealCompleteRef = useRef(false);
   /** Counter never runs ahead of the glyph reveal, so fast loads still show the walker assembling. */
   const asciiRevealProgressRef = useRef(0);
+  const stopGpuWarmupRef = useRef<(() => void) | null>(null);
 
   const [frameFolder, setFrameFolder] = useState(getInitialFrameFolder);
   const [isAsciiReady, setIsAsciiReady] = useState(false);
@@ -79,9 +80,14 @@ export function Preloader({ onDone, replay = false }: PreloaderProps) {
 
   useEffect(() => {
     /* Compile the page's GPU effects while the overlay still covers everything (first visit only). */
-    if (document.documentElement.getAttribute("data-preloader") === "run") {
-      runGpuWarmup();
+    if (document.documentElement.getAttribute("data-preloader") !== "run") {
+      return undefined;
     }
+
+    const stop = runGpuWarmup();
+    stopGpuWarmupRef.current = stop;
+
+    return stop;
   }, []);
 
   useEffect(() => {
@@ -153,6 +159,8 @@ export function Preloader({ onDone, replay = false }: PreloaderProps) {
       }
 
       isExiting = true;
+      /* The overlay is about to stop covering the warm-up samples (reduced motion exits early). */
+      stopGpuWarmupRef.current?.();
 
       if (rafId !== null) {
         window.cancelAnimationFrame(rafId);
