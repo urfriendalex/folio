@@ -240,6 +240,31 @@ const VIEW_INDEX_RULE_MS = 640;
 const VIEW_INDEX_RULE_DELAY_MS = 0;
 const VIEW_ENTER_DONE_MS =
   VIEW_ENTER_STAGGER_CAP * VIEW_INDEX_STAGGER_MS + VIEW_INDEX_RULE_DELAY_MS + VIEW_INDEX_RULE_MS + 40;
+/** Desktop list "W" entrance. Passed to the SCSS as `--w-ms` / `--w-write-ms` on the table. */
+const VIEW_W_SWEEP_MS = 1600; // one tile's trip across the row
+const VIEW_W_WRITE_MS = 660; // first tile leaving → last tile leaving; sets how wide the letter gets
+/** Past this row width the letter stops growing with the screen, or on an ultrawide it turns into a
+    flat zigzag of very long tiles crossing at twice the speed. */
+const VIEW_W_FULL_WIDTH_PX = 1700;
+const VIEW_W_MIN_SCALE = 0.4;
+
+type WTiming = { scale: number; sweepMs: number; writeMs: number };
+
+const VIEW_W_DEFAULT: WTiming = { scale: 1, sweepMs: VIEW_W_SWEEP_MS, writeMs: VIEW_W_WRITE_MS };
+
+/** `scale` is the letter's share of the row (and of the tile width) against the default. The trip gets
+    a little longer on wide rows so the tiles do not have to move much faster, and the launch window
+    shrinks with the letter: its width on screen follows writeMs / sweepMs. */
+function wTimingForWidth(width: number): WTiming {
+  const scale = Math.min(1, Math.max(VIEW_W_MIN_SCALE, VIEW_W_FULL_WIDTH_PX / Math.max(1, width)));
+  if (scale === 1) {
+    return VIEW_W_DEFAULT;
+  }
+
+  const sweepMs = Math.round(VIEW_W_SWEEP_MS * scale ** -0.4);
+  const writeMs = Math.round((VIEW_W_WRITE_MS * scale * sweepMs) / VIEW_W_SWEEP_MS);
+  return { scale: Math.round(scale * 1000) / 1000, sweepMs, writeMs };
+}
 const LIST_PAGE_LOCK_S = 0.42;
 const PREVIEW_INTRO_TAIL_MS = 220;
 const PREVIEW_SWIPE_RATIO = 0.28;
@@ -334,6 +359,9 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
   const [leaving, setLeaving] = useState(false);
   const [pendingView, setPendingView] = useState<IndexView | null>(null);
   const [entered, setEntered] = useState(false);
+  const [wTiming, setWTiming] = useState<WTiming>(VIEW_W_DEFAULT);
+  /** How many rows the W is drawn over: the ones on screen when the list is longer than that. */
+  const [wRows, setWRows] = useState(Number.POSITIVE_INFINITY);
   const [layoutEpoch, setLayoutEpoch] = useState(0);
   const pendingViewRef = useRef<IndexView | null>(null);
   const swapScrollRef = useRef(false);
@@ -452,7 +480,12 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
   const pinList = pinListRef.current;
   previewDismissedRef.current = previewDismissed;
   filterMenuOpenRef.current = filterMenuOpen;
-  const showFollowPreview = isList && !isMobile && desktopHovering;
+  /* While the W is crossing the desktop list the rows are still covered: hold the hover highlight and
+     the follow preview back. The pointer is tracked meanwhile, so both pick up where the cursor is the
+     moment the entrance ends. */
+  const listEntrancePlaying = isList && !isMobile && !reducedMotion && !entered;
+  const listHovering = desktopHovering && !listEntrancePlaying;
+  const showFollowPreview = isList && !isMobile && listHovering;
   const showDockedPreview = isList && isMobile;
   const activeProject =
     visibleProjects.find((project) => project.slug === activeSlug) ?? visibleProjects[0];
@@ -570,7 +603,9 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
     setActiveSlug(filterProjectsByType(projects, fromUrl)[0]?.slug ?? "");
   }, [projects]);
 
-  useEffect(() => {
+  /* Layout effect, like the filter above: the saved view has to be in place before the first hydrated
+     paint, or the list entrance starts and is then swapped for the grid. */
+  useLayoutEffect(() => {
     const mobileQuery = window.matchMedia(MOBILE_MQ);
     const superWideQuery = window.matchMedia(SUPER_WIDE_QUERY);
     let restored = false;
@@ -1738,16 +1773,47 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
   }, [leaving, view]);
 
   useEffect(() => {
-    if (leaving || reducedMotion) {
+    /* The entrance is held until `enterReady` (hydrated, preloader done); count from there, or a
+       direct load would mark it finished before it was ever shown. */
+    if (leaving || reducedMotion || !enterReady) {
       return;
     }
 
-    const id = window.setTimeout(() => {
-      setEntered(true);
-    }, VIEW_ENTER_DONE_MS);
+    const id = window.setTimeout(
+      () => {
+        setEntered(true);
+      },
+      view === "list" && !isMobile ? wTiming.sweepMs + wTiming.writeMs + 40 : VIEW_ENTER_DONE_MS,
+    );
 
     return () => window.clearTimeout(id);
-  }, [view, layoutEpoch, leaving, reducedMotion]);
+  }, [enterReady, isMobile, view, layoutEpoch, leaving, reducedMotion, wTiming]);
+
+  /* Size the W for the rows it is about to cross, before the entrance paints: its speed and size from
+     the row width, its height from how many rows fit on screen. A letter spread over a list taller
+     than the screen would show only its top half. */
+  useLayoutEffect(() => {
+    if (view !== "list" || isMobile) {
+      return;
+    }
+
+    /* Measure a row, not the table: rows bleed past it through negative inline margins. */
+    const table = tableRef.current;
+    const row = table?.querySelector<HTMLElement>('[role="listitem"]');
+    const width = row?.offsetWidth;
+    const rowHeight = row?.offsetHeight;
+    if (!table || !width || !rowHeight) {
+      return;
+    }
+
+    const top = Math.max(0, table.getBoundingClientRect().top);
+    setWRows(Math.max(2, Math.floor((window.innerHeight - top) / rowHeight)));
+
+    const next = wTimingForWidth(width);
+    setWTiming((current) =>
+      current.scale === next.scale && current.sweepMs === next.sweepMs ? current : next,
+    );
+  }, [enterReady, isMobile, view, layoutEpoch]);
 
   const filterItemNodes = () =>
     Array.from(
@@ -2165,9 +2231,16 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
               key="list"
               ref={isList ? tableRef : undefined}
               className={styles.table}
+              style={
+                {
+                  "--w-ms": `${wTiming.sweepMs}ms`,
+                  "--w-write-ms": `${wTiming.writeMs}ms`,
+                  "--w-scale": wTiming.scale,
+                } as CSSProperties
+              }
               data-outgoing={leaving ? "true" : undefined}
               data-mobile-list={isMobile ? "true" : undefined}
-              data-hovering={isList && desktopHovering ? "true" : undefined}
+              data-hovering={isList && listHovering ? "true" : undefined}
               onPointerMove={isList ? handleTablePointerMove : undefined}
               onPointerLeave={isList ? handleTablePointerLeave : undefined}
               onBlurCapture={isList ? handleTableBlur : undefined}
@@ -2175,6 +2248,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
               <div role="list" aria-label={`${projectFilterLabel(filter)} projects`}>
               {visibleProjects.map((project, index) => {
                 const isActive = project.slug === activeSlug;
+                const wSpan = Math.min(visibleProjects.length, wRows);
 
                 return (
                   <IntentPrefetchLink
@@ -2183,7 +2257,13 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
                     className={styles.row}
                     data-slug={project.slug}
                     role="listitem"
-                    style={{ "--item-index": Math.min(index, VIEW_ENTER_STAGGER_CAP) } as CSSProperties}
+                    style={
+                      {
+                        "--item-index": Math.min(index, VIEW_ENTER_STAGGER_CAP),
+                        /* 0 on the first row, 1 on the last: how far down the "W" this row sits. */
+                        "--w-t": wSpan > 1 ? Math.min(1, index / (wSpan - 1)) : 0,
+                      } as CSSProperties
+                    }
                     data-active={
                       isActive && (!isMobile || (pinList && listPinActive)) ? "true" : undefined
                     }
@@ -2201,6 +2281,13 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
                     onFocus={() => handleRowFocus(project.slug)}
                     ref={isList ? (node) => setRowNode(project.slug, node) : undefined}
                   >
+                    <span className={styles.wBar} aria-hidden="true">
+                      <span className={styles.wCover} />
+                      <span className={styles.wStroke} data-stroke="1" />
+                      <span className={styles.wStroke} data-stroke="2" />
+                      <span className={styles.wStroke} data-stroke="3" />
+                      <span className={styles.wStroke} data-stroke="4" />
+                    </span>
                     <span className={styles.identity}>
                       <span className={styles.name} data-view-morph-title="">
                         {project.title}

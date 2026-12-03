@@ -267,6 +267,17 @@
   }
 }
 
+/* Before hydration the markup always marks "All" and the list view as active. The saved view and the
+   `?type=` filter are only known at hydration, so no control is lit until then; the right one lights
+   up with the entrance instead of the highlight jumping from one control to another. */
+:global(html.js-enabled) .page:not([data-enter-ready="true"]) .filter[data-active="true"] {
+  color: color-mix(in srgb, var(--fg-color) 38%, transparent);
+}
+
+:global(html.js-enabled) .page:not([data-enter-ready="true"]) .viewButton[data-active="true"] {
+  color: color-mix(in srgb, var(--fg-color) 34%, transparent);
+}
+
 .viewButtonFrame {
   position: relative;
   display: inline-grid;
@@ -432,6 +443,141 @@
   animation-delay: calc(var(--index-text-lag) + var(--item-index, 0) * var(--index-stagger));
 }
 
+/* List entrance: a big "W" (for Work) built from tiles crosses the rows and uncovers them, replacing
+   the per-row rule draw and text fade on the desktop list. Each row carries four tiles, one per stroke
+   of the letter. Every tile makes the same trip, left edge → right edge: it grows from no width as it
+   sets off and shrinks back to none as it arrives. What makes the letter is only *when* each tile
+   leaves: `--w-x` is where the tile sits across the W (0 → 1, from `--w-t`, the row's place top →
+   bottom), and the further right it sits, the earlier it leaves. So the letter comes out of the left
+   edge right side first, starting in the top-left corner, and reads the right way round as it moves.
+   The tiles work like a string being pulled: bunched where they move slowly, stretched into the letter
+   mid-row where they move fastest, gathered again as they settle. A cover in the page colour follows
+   each row's last tile, so the row (text and rule) appears behind the letter. `data-entered` ends it
+   after VIEW_W_DONE_MS. The two timings that decide that, `--w-ms` (one tile's trip) and
+   `--w-write-ms` (first tile leaving → last tile leaving), are set on the table from the constants in
+   ProjectsIndex.tsx. Everything animated is a transform, so it stays on the compositor. */
+.wBar {
+  /* Tuning knobs. Widths are in row widths (1cqw = 1% of the row). */
+  --w-stroke: calc(6.5cqw * var(--w-scale, 1)); /* tile width at full size; --w-scale < 1 on very wide rows */
+  --w-grow-ms: 360ms; /* setting off: no width → full width */
+  --w-shrink-ms: 360ms; /* arriving: full width → no width */
+  --w-ease: cubic-bezier(0.65, 0, 0.3, 1); /* the pull: steeper middle = more stretch between tiles */
+  /* No long tail: the trip is already settling, and a slow finish leaves a 1px sliver hanging. */
+  --w-shrink-ease: cubic-bezier(0.4, 0, 0.7, 1);
+
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  container-type: inline-size;
+}
+
+.wStroke,
+.wCover {
+  --w-delay: calc((1 - var(--w-x)) * var(--w-write-ms));
+
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.wStroke {
+  width: var(--w-stroke);
+  background: var(--fg-color);
+  scale: 0 1;
+  transform-origin: left center;
+  animation:
+    wTravel var(--w-ms) var(--w-ease) both,
+    wGrow var(--w-grow-ms) var(--ease-out) both,
+    wShrink var(--w-shrink-ms) var(--w-shrink-ease) both;
+  animation-delay:
+    var(--w-delay),
+    var(--w-delay),
+    calc(var(--w-delay) + var(--w-ms) - var(--w-shrink-ms));
+}
+
+/* Hides the row to the right of its last tile (the W's left stroke) and travels with it. */
+.wCover {
+  --w-x: calc(var(--w-t, 0) * 0.25);
+
+  width: 100cqw;
+  background: var(--bg-color);
+  animation: wCover var(--w-ms) var(--w-ease) both;
+  animation-delay: var(--w-delay);
+}
+
+.wStroke[data-stroke="1"] {
+  --w-x: calc(var(--w-t, 0) * 0.25);
+}
+
+.wStroke[data-stroke="2"] {
+  --w-x: calc(0.5 - var(--w-t, 0) * 0.25);
+}
+
+.wStroke[data-stroke="3"] {
+  --w-x: calc(0.5 + var(--w-t, 0) * 0.25);
+}
+
+.wStroke[data-stroke="4"] {
+  --w-x: calc(1 - var(--w-t, 0) * 0.25);
+}
+
+/* The W does the revealing on the desktop list, so the rows sit ready underneath it. */
+@media (prefers-reduced-motion: no-preference) {
+  .table:not([data-mobile-list="true"]) .row::before,
+  .table:not([data-mobile-list="true"]) .row .identity,
+  .table:not([data-mobile-list="true"]) .row .descriptor,
+  .table:not([data-mobile-list="true"]) .row .year {
+    animation: none;
+  }
+}
+
+/* Phone list entrance: no W (it cannot be read at that width), but each row's rule arrives in the
+   site's pixel language. It is plotted left to right as a dotted line in hard steps, then inked solid
+   from the left while the row's text lands. Both parts finish inside `--index-rule-ms`, which is what
+   VIEW_ENTER_DONE_MS waits for; after that the plain solid rule takes over. */
+@media (prefers-reduced-motion: no-preference) {
+  .table[data-mobile-list="true"] .row::before {
+    --rule-plot-ms: 380ms;
+    --rule-ink-lag: 200ms;
+    --rule-row-delay: calc(var(--index-rule-delay) + var(--item-index, 0) * var(--index-stagger));
+
+    animation:
+      indexRule var(--rule-plot-ms) steps(14, end) both,
+      indexRuleInk calc(var(--index-rule-ms) - var(--rule-ink-lag)) var(--ease-draw) both;
+    animation-delay:
+      var(--rule-row-delay),
+      calc(var(--rule-row-delay) + var(--rule-ink-lag));
+  }
+}
+
+/* The frozen outgoing clone (the table itself, with `.viewGhost` added) must not replay it: the rule
+   above outranks the plain `.viewGhost` opt-out. */
+.viewGhost.table[data-mobile-list="true"] .row::before {
+  animation: none;
+}
+
+/* Anything that is not a fresh list entrance: no W. Without JS nothing would ever end it, or tell a
+   phone from a desktop. */
+:global(html:not(.js-enabled)) .wBar,
+.viewGhost .wBar,
+.table[data-mobile-list="true"] .wBar,
+.table[data-outgoing="true"] .wBar,
+.page[data-filter-motion="true"] .wBar,
+.page[data-view-morph="true"] .wBar,
+.page[data-entered="true"] .wBar,
+:global(html.js-enabled) .page:not([data-enter-ready="true"]) .wBar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wBar {
+    display: none;
+  }
+}
+
 /* The shown view fades out in place (opacity only, so it runs on the compositor), then the next one mounts. */
 .table[data-outgoing="true"],
 .grid[data-outgoing="true"] {
@@ -480,16 +626,18 @@
 }
 
 /* Hold the entrance (hidden, no animation) until hydrated and the preloader is done, so it plays once,
-   in view. Only when JS reveals are on — no-JS and restored (back/forward) loads show the list as is. */
-:global(html.reveals-enabled) .page:not([data-enter-ready="true"]) .staggerItem,
-:global(html.reveals-enabled) .page:not([data-enter-ready="true"]) .row .identity,
-:global(html.reveals-enabled) .page:not([data-enter-ready="true"]) .row .descriptor,
-:global(html.reveals-enabled) .page:not([data-enter-ready="true"]) .row .year {
+   in view. This applies to every load with JS, reloads included: the prerendered markup is always the
+   unfiltered list view, and the saved view and `?type=` filter are only applied at hydration, so
+   showing it early flashes the wrong list and starts the entrance on it. No-JS shows the list as is. */
+:global(html.js-enabled) .page:not([data-enter-ready="true"]) .staggerItem,
+:global(html.js-enabled) .page:not([data-enter-ready="true"]) .row .identity,
+:global(html.js-enabled) .page:not([data-enter-ready="true"]) .row .descriptor,
+:global(html.js-enabled) .page:not([data-enter-ready="true"]) .row .year {
   animation: none;
   opacity: 0;
 }
 
-:global(html.reveals-enabled) .page:not([data-enter-ready="true"]) .row::before {
+:global(html.js-enabled) .page:not([data-enter-ready="true"]) .row::before {
   animation: none;
   clip-path: inset(0 100% 0 0);
 }
@@ -940,6 +1088,32 @@
   }
 }
 
+/* Dots underneath, a solid layer growing over them from the left. The image is the same in both
+   frames, so only the solid layer's width animates. */
+@keyframes indexRuleInk {
+  from {
+    background-color: transparent;
+    background-image:
+      linear-gradient(var(--line-color), var(--line-color)),
+      repeating-linear-gradient(90deg, var(--line-color) 0 2px, transparent 2px 5px);
+    background-repeat: no-repeat, repeat;
+    background-size:
+      0% 100%,
+      auto;
+  }
+
+  to {
+    background-color: transparent;
+    background-image:
+      linear-gradient(var(--line-color), var(--line-color)),
+      repeating-linear-gradient(90deg, var(--line-color) 0 2px, transparent 2px 5px);
+    background-repeat: no-repeat, repeat;
+    background-size:
+      100% 100%,
+      auto;
+  }
+}
+
 @keyframes indexEnterFade {
   from {
     opacity: 0;
@@ -947,6 +1121,48 @@
 
   to {
     opacity: 1;
+  }
+}
+
+@keyframes wTravel {
+  from {
+    translate: 0 0;
+  }
+
+  to {
+    translate: calc(100cqw - var(--w-stroke)) 0;
+  }
+}
+
+/* A touch further than the tile, so the cover's edge stays tucked under it and clears the row. */
+@keyframes wCover {
+  from {
+    translate: 0 0;
+  }
+
+  to {
+    translate: 100cqw 0;
+  }
+}
+
+@keyframes wGrow {
+  from {
+    scale: 0 1;
+  }
+
+  to {
+    scale: 1 1;
+  }
+}
+
+/* Closes toward the right edge, where the tile is heading. */
+@keyframes wShrink {
+  from {
+    transform: translateX(0) scaleX(1);
+  }
+
+  to {
+    transform: translateX(var(--w-stroke)) scaleX(0);
   }
 }
 
