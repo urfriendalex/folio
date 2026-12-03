@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import ASCIIAnimation, { ASCII_VISIBILITY_REVEAL_DURATION_MS } from "./ascii";
+import { runGpuWarmup } from "@/lib/gpuWarmup";
 import { PRELOADER_HANDOFF_CLASS } from "@/lib/preloaderComplete";
 import { getFrameFolderForTheme, getInitialFrameFolder } from "./frameFolder";
 import styles from "./preloader.module.scss";
@@ -74,6 +75,13 @@ export function Preloader({ onDone, replay = false }: PreloaderProps) {
     return () => {
       observer.disconnect();
     };
+  }, []);
+
+  useEffect(() => {
+    /* Compile the page's GPU effects while the overlay still covers everything (first visit only). */
+    if (document.documentElement.getAttribute("data-preloader") === "run") {
+      runGpuWarmup();
+    }
   }, []);
 
   useEffect(() => {
