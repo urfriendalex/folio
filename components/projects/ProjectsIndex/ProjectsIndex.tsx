@@ -240,30 +240,29 @@ const VIEW_INDEX_RULE_MS = 640;
 const VIEW_INDEX_RULE_DELAY_MS = 0;
 const VIEW_ENTER_DONE_MS =
   VIEW_ENTER_STAGGER_CAP * VIEW_INDEX_STAGGER_MS + VIEW_INDEX_RULE_DELAY_MS + VIEW_INDEX_RULE_MS + 40;
-/** Desktop list "W" entrance. Passed to the SCSS as `--w-ms` / `--w-write-ms` on the table. */
-const VIEW_W_SWEEP_MS = 1600; // one tile's trip across the row
-const VIEW_W_WRITE_MS = 660; // first tile leaving → last tile leaving; sets how wide the letter gets
+/** Desktop list "W" entrance: how long the letter takes to cross. Passed to the SCSS as `--w-ms`. */
+const VIEW_W_SWEEP_MS = 1400;
 /** Past this row width the letter stops growing with the screen, or on an ultrawide it turns into a
     flat zigzag of very long tiles crossing at twice the speed. */
 const VIEW_W_FULL_WIDTH_PX = 1700;
 const VIEW_W_MIN_SCALE = 0.4;
 
-type WTiming = { scale: number; sweepMs: number; writeMs: number };
+type WTiming = { scale: number; sweepMs: number };
 
-const VIEW_W_DEFAULT: WTiming = { scale: 1, sweepMs: VIEW_W_SWEEP_MS, writeMs: VIEW_W_WRITE_MS };
+const VIEW_W_DEFAULT: WTiming = { scale: 1, sweepMs: VIEW_W_SWEEP_MS };
 
-/** `scale` is the letter's share of the row (and of the tile width) against the default. The trip gets
-    a little longer on wide rows so the tiles do not have to move much faster, and the launch window
-    shrinks with the letter: its width on screen follows writeMs / sweepMs. */
+/** `scale` is the letter's size (width and tile width) against the default. The crossing gets a
+    little longer on wide rows so the tiles do not have to move much faster. */
 function wTimingForWidth(width: number): WTiming {
   const scale = Math.min(1, Math.max(VIEW_W_MIN_SCALE, VIEW_W_FULL_WIDTH_PX / Math.max(1, width)));
   if (scale === 1) {
     return VIEW_W_DEFAULT;
   }
 
-  const sweepMs = Math.round(VIEW_W_SWEEP_MS * scale ** -0.4);
-  const writeMs = Math.round((VIEW_W_WRITE_MS * scale * sweepMs) / VIEW_W_SWEEP_MS);
-  return { scale: Math.round(scale * 1000) / 1000, sweepMs, writeMs };
+  return {
+    scale: Math.round(scale * 1000) / 1000,
+    sweepMs: Math.round(VIEW_W_SWEEP_MS * scale ** -0.4),
+  };
 }
 const LIST_PAGE_LOCK_S = 0.42;
 const PREVIEW_INTRO_TAIL_MS = 220;
@@ -1781,7 +1780,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
       () => {
         setEntered(true);
       },
-      view === "list" && !isMobile ? wTiming.sweepMs + wTiming.writeMs + 40 : VIEW_ENTER_DONE_MS,
+      view === "list" && !isMobile ? wTiming.sweepMs + 40 : VIEW_ENTER_DONE_MS,
     );
 
     return () => window.clearTimeout(id);
@@ -2223,7 +2222,6 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
               style={
                 {
                   "--w-ms": `${wTiming.sweepMs}ms`,
-                  "--w-write-ms": `${wTiming.writeMs}ms`,
                   "--w-scale": wTiming.scale,
                 } as CSSProperties
               }

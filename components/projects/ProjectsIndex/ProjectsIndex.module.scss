@@ -445,25 +445,28 @@
 
 /* List entrance: a big "W" (for Work) built from tiles crosses the rows and uncovers them, replacing
    the per-row rule draw and text fade on the desktop list. Each row carries four tiles, one per stroke
-   of the letter. Every tile makes the same trip, left edge → right edge: it grows from no width as it
-   sets off and shrinks back to none as it arrives. What makes the letter is only *when* each tile
-   leaves: `--w-x` is where the tile sits across the W (0 → 1, from `--w-t`, the row's place top →
-   bottom), and the further right it sits, the earlier it leaves. So the letter comes out of the left
-   edge right side first, starting in the top-left corner, and reads the right way round as it moves.
-   The tiles work like a string being pulled: bunched where they move slowly, stretched into the letter
-   mid-row where they move fastest, gathered again as they settle. A cover in the page colour follows
-   each row's last tile, so the row (text and rule) appears behind the letter. `data-entered` ends it
-   after VIEW_W_DONE_MS. The two timings that decide that, `--w-ms` (one tile's trip) and
-   `--w-write-ms` (first tile leaving → last tile leaving), are set on the table from the constants in
-   ProjectsIndex.tsx. Everything animated is a transform, so it stays on the compositor. */
+   of the letter; `--w-x` is where a tile sits across the letter (0 → 1, from `--w-t`, the row's place
+   top → bottom).
+
+   A tile's position is two motions added together, each on its own curve:
+   - `wLetter` (translate) carries the whole letter from just outside the left edge to just outside the
+     right edge: quick in, unhurried through the middle where the letter is read, quick out.
+   - `wSpread` (transform) pushes the tile `--w-x` of the letter's width along, and that width grows
+     the whole way, slowly at first, so the letter arrives at a normal width, stretches as it crosses
+     and leaves wider still.
+   The letter enters and leaves through the row's clip, so a tile grows from nothing at the left edge
+   and shrinks to nothing at the right one, the top-right tile of the letter first (it shows up in the
+   top-left corner). Tiles never bunch up: the letter is never narrower than `--w-from`. A cover in the
+   page colour rides with each row's last tile, so the row (text and rule) appears behind the letter.
+   `data-entered` ends it after `--w-ms`, which is set on the table from ProjectsIndex.tsx together
+   with `--w-scale` (below 1 on very wide rows). */
 .wBar {
   /* Tuning knobs. Widths are in row widths (1cqw = 1% of the row). */
-  --w-stroke: calc(6.5cqw * var(--w-scale, 1)); /* tile width at full size; --w-scale < 1 on very wide rows */
-  --w-grow-ms: 360ms; /* setting off: no width → full width */
-  --w-shrink-ms: 360ms; /* arriving: full width → no width */
-  --w-ease: cubic-bezier(0.65, 0, 0.3, 1); /* the pull: steeper middle = more stretch between tiles */
-  /* No long tail: the trip is already settling, and a slow finish leaves a 1px sliver hanging. */
-  --w-shrink-ease: cubic-bezier(0.4, 0, 0.7, 1);
+  --w-stroke: calc(6.5cqw * var(--w-scale, 1)); /* tile width */
+  --w-from: calc(36cqw * var(--w-scale, 1)); /* letter width as it comes in */
+  --w-to: calc(95cqw * var(--w-scale, 1)); /* letter width as it goes out */
+  --w-ease: cubic-bezier(0.2, 0.6, 0.75, 0.35); /* the crossing: fast, held, fast */
+  --w-spread-ease: cubic-bezier(0.6, 0, 0.9, 0.6); /* the stretch: late and accelerating */
 
   position: absolute;
   inset: 0;
@@ -475,37 +478,26 @@
 
 .wStroke,
 .wCover {
-  --w-delay: calc((1 - var(--w-x)) * var(--w-write-ms));
-
   position: absolute;
   top: 0;
   bottom: 0;
   left: 0;
+  animation:
+    wLetter var(--w-ms) var(--w-ease) both,
+    wSpread var(--w-ms) var(--w-spread-ease) both;
 }
 
 .wStroke {
   width: var(--w-stroke);
   background: var(--fg-color);
-  scale: 0 1;
-  transform-origin: left center;
-  animation:
-    wTravel var(--w-ms) var(--w-ease) both,
-    wGrow var(--w-grow-ms) var(--ease-out) both,
-    wShrink var(--w-shrink-ms) var(--w-shrink-ease) both;
-  animation-delay:
-    var(--w-delay),
-    var(--w-delay),
-    calc(var(--w-delay) + var(--w-ms) - var(--w-shrink-ms));
 }
 
 /* Hides the row to the right of its last tile (the W's left stroke) and travels with it. */
 .wCover {
   --w-x: calc(var(--w-t, 0) * 0.25);
 
-  width: 100cqw;
+  width: 300cqw;
   background: var(--bg-color);
-  animation: wCover var(--w-ms) var(--w-ease) both;
-  animation-delay: var(--w-delay);
 }
 
 .wStroke[data-stroke="1"] {
@@ -1116,20 +1108,10 @@
   }
 }
 
-@keyframes wTravel {
+/* The letter's left stroke: from one letter-width outside the left edge to just past the right one. */
+@keyframes wLetter {
   from {
-    translate: 0 0;
-  }
-
-  to {
-    translate: calc(100cqw - var(--w-stroke)) 0;
-  }
-}
-
-/* A touch further than the tile, so the cover's edge stays tucked under it and clears the row. */
-@keyframes wCover {
-  from {
-    translate: 0 0;
+    translate: calc(-1 * (var(--w-from) + var(--w-stroke))) 0;
   }
 
   to {
@@ -1137,24 +1119,14 @@
   }
 }
 
-@keyframes wGrow {
+/* How far along the letter this tile sits, as the letter widens. */
+@keyframes wSpread {
   from {
-    scale: 0 1;
+    transform: translateX(calc(var(--w-x) * var(--w-from)));
   }
 
   to {
-    scale: 1 1;
-  }
-}
-
-/* Closes toward the right edge, where the tile is heading. */
-@keyframes wShrink {
-  from {
-    transform: translateX(0) scaleX(1);
-  }
-
-  to {
-    transform: translateX(var(--w-stroke)) scaleX(0);
+    transform: translateX(calc(var(--w-x) * var(--w-to)));
   }
 }
 
