@@ -12,43 +12,23 @@ export function registerGsapScrollTrigger() {
   gsap.registerPlugin(ScrollTrigger);
   registered = true;
 
-  /* ScrollTrigger asks the proxy for this rect many times per refresh; reading innerWidth/innerHeight
-     there can force a style + layout pass each time (expensive while a new route mounts). Cache the
-     viewport and update it on resize — ScrollTrigger's own resize refresh runs after this listener. */
-  let viewportWidth = window.innerWidth;
-  let viewportHeight = window.innerHeight;
-  window.addEventListener(
-    "resize",
-    () => {
-      viewportWidth = window.innerWidth;
-      viewportHeight = window.innerHeight;
-    },
-    { passive: true },
-  );
+  registerLenisScrollTriggerBind((lenis, loop) => {
+    /* Lenis scrolls the real document, so ScrollTrigger reads native scroll directly (no
+       scrollerProxy). Drive Lenis from GSAP's ticker so the scroll write, ScrollTrigger's update and
+       any tweens all happen in one loop, in a fixed order, every frame. `performance.now()` keeps the
+       same time base as the rAF loop it replaces, so an in-flight scroll doesn't jump on handover. */
+    const tick = () => {
+      lenis.raf(performance.now());
+    };
 
-  registerLenisScrollTriggerBind((lenis) => {
-    ScrollTrigger.scrollerProxy(document.documentElement, {
-      scrollTop(value) {
-        if (arguments.length && value != null) {
-          lenis.scrollTo(value, { immediate: true });
-        }
-
-        return lenis.scroll;
-      },
-      getBoundingClientRect() {
-        return {
-          top: 0,
-          left: 0,
-          width: viewportWidth,
-          height: viewportHeight,
-        };
-      },
-    });
-
+    loop.pause();
+    gsap.ticker.add(tick);
     const unsubscribe = lenis.on("scroll", ScrollTrigger.update);
 
     return () => {
       unsubscribe?.();
+      gsap.ticker.remove(tick);
+      loop.resume();
     };
   });
 }
