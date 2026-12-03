@@ -360,6 +360,8 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
   const [pendingView, setPendingView] = useState<IndexView | null>(null);
   const [entered, setEntered] = useState(false);
   const [wTiming, setWTiming] = useState<WTiming>(VIEW_W_DEFAULT);
+  /** How many rows the W is drawn over: the ones on screen when the list is longer than that. */
+  const [wRows, setWRows] = useState(Number.POSITIVE_INFINITY);
   const [layoutEpoch, setLayoutEpoch] = useState(0);
   const pendingViewRef = useRef<IndexView | null>(null);
   const swapScrollRef = useRef(false);
@@ -1787,15 +1789,24 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
     return () => window.clearTimeout(id);
   }, [enterReady, isMobile, view, layoutEpoch, leaving, reducedMotion, wTiming]);
 
-  /* Size the W for the row it is about to cross, before the entrance paints. */
+  /* Size the W for the rows it is about to cross, before the entrance paints: its speed and size from
+     the row width, its height from how many rows fit on screen. A letter spread over a list taller
+     than the screen would show only its top half. */
   useLayoutEffect(() => {
     if (view !== "list" || isMobile) {
       return;
     }
 
-    const width = tableRef.current?.clientWidth;
-    if (!width) {
+    const table = tableRef.current;
+    const width = table?.clientWidth;
+    if (!table || !width) {
       return;
+    }
+
+    const rowHeight = table.querySelector<HTMLElement>('[role="listitem"]')?.offsetHeight;
+    if (rowHeight) {
+      const top = Math.max(0, table.getBoundingClientRect().top);
+      setWRows(Math.max(2, Math.floor((window.innerHeight - top) / rowHeight)));
     }
 
     const next = wTimingForWidth(width);
@@ -2237,6 +2248,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
               <div role="list" aria-label={`${projectFilterLabel(filter)} projects`}>
               {visibleProjects.map((project, index) => {
                 const isActive = project.slug === activeSlug;
+                const wSpan = Math.min(visibleProjects.length, wRows);
 
                 return (
                   <IntentPrefetchLink
@@ -2249,7 +2261,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
                       {
                         "--item-index": Math.min(index, VIEW_ENTER_STAGGER_CAP),
                         /* 0 on the first row, 1 on the last: how far down the "W" this row sits. */
-                        "--w-t": visibleProjects.length > 1 ? index / (visibleProjects.length - 1) : 0,
+                        "--w-t": wSpan > 1 ? Math.min(1, index / (wSpan - 1)) : 0,
                       } as CSSProperties
                     }
                     data-active={
