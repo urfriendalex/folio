@@ -240,9 +240,9 @@ const VIEW_INDEX_RULE_MS = 640;
 const VIEW_INDEX_RULE_DELAY_MS = 0;
 const VIEW_ENTER_DONE_MS =
   VIEW_ENTER_STAGGER_CAP * VIEW_INDEX_STAGGER_MS + VIEW_INDEX_RULE_DELAY_MS + VIEW_INDEX_RULE_MS + 40;
-/** Desktop list "W" entrance. Keep in sync with the `--w-*` knobs on `.wBar` in the SCSS. */
-const VIEW_W_SWEEP_MS = 2400;
-const VIEW_W_WRITE_MS = 1000;
+/** Desktop list "W" entrance. Passed to the SCSS as `--w-ms` / `--w-write-ms` on the table. */
+const VIEW_W_SWEEP_MS = 1600; // one tile's trip across the row
+const VIEW_W_WRITE_MS = 660; // first tile leaving → last tile leaving; sets how wide the letter gets
 const VIEW_W_DONE_MS = VIEW_W_SWEEP_MS + VIEW_W_WRITE_MS + 40;
 const LIST_PAGE_LOCK_S = 0.42;
 const PREVIEW_INTRO_TAIL_MS = 220;
@@ -2174,6 +2174,12 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
               key="list"
               ref={isList ? tableRef : undefined}
               className={styles.table}
+              style={
+                {
+                  "--w-ms": `${VIEW_W_SWEEP_MS}ms`,
+                  "--w-write-ms": `${VIEW_W_WRITE_MS}ms`,
+                } as CSSProperties
+              }
               data-outgoing={leaving ? "true" : undefined}
               data-mobile-list={isMobile ? "true" : undefined}
               data-hovering={isList && desktopHovering ? "true" : undefined}

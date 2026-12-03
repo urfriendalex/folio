@@ -442,16 +442,17 @@
    The tiles work like a string being pulled: bunched where they move slowly, stretched into the letter
    mid-row where they move fastest, gathered again as they settle. A cover in the page colour follows
    each row's last tile, so the row (text and rule) appears behind the letter. `data-entered` ends it
-   after VIEW_W_DONE_MS (ProjectsIndex.tsx): keep `--w-ms` and `--w-write-ms` in sync with the
-   constants there. */
+   after VIEW_W_DONE_MS. The two timings that decide that, `--w-ms` (one tile's trip) and
+   `--w-write-ms` (first tile leaving → last tile leaving), are set on the table from the constants in
+   ProjectsIndex.tsx. Everything animated is a transform, so it stays on the compositor. */
 .wBar {
   /* Tuning knobs. Widths are in row widths (1cqw = 1% of the row). */
   --w-stroke: 6.5cqw; /* tile width at full size */
-  --w-ms: 2400ms; /* one tile's trip across */
-  --w-write-ms: 1000ms; /* first tile leaving → last tile leaving; sets how wide the letter gets */
-  --w-grow-ms: 520ms; /* setting off: no width → full width */
-  --w-shrink-ms: 520ms; /* arriving: full width → no width */
+  --w-grow-ms: 360ms; /* setting off: no width → full width */
+  --w-shrink-ms: 360ms; /* arriving: full width → no width */
   --w-ease: cubic-bezier(0.65, 0, 0.3, 1); /* the pull: steeper middle = more stretch between tiles */
+  /* No long tail: the trip is already settling, and a slow finish leaves a 1px sliver hanging. */
+  --w-shrink-ease: cubic-bezier(0.4, 0, 0.7, 1);
 
   position: absolute;
   inset: 0;
@@ -479,7 +480,7 @@
   animation:
     wTravel var(--w-ms) var(--w-ease) both,
     wGrow var(--w-grow-ms) var(--ease-out) both,
-    wShrink var(--w-shrink-ms) var(--ease-move) both;
+    wShrink var(--w-shrink-ms) var(--w-shrink-ease) both;
   animation-delay:
     var(--w-delay),
     var(--w-delay),
@@ -1091,11 +1092,11 @@
 /* Closes toward the right edge, where the tile is heading. */
 @keyframes wShrink {
   from {
-    clip-path: inset(0 0 0 0);
+    transform: translateX(0) scaleX(1);
   }
 
   to {
-    clip-path: inset(0 0 0 100%);
+    transform: translateX(var(--w-stroke)) scaleX(0);
   }
 }
 
