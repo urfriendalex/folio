@@ -432,76 +432,83 @@
   animation-delay: calc(var(--index-text-lag) + var(--item-index, 0) * var(--index-stagger));
 }
 
-/* List entrance: a big "W" (for Work) written across the rows in blocks. Each row carries four short
-   blocks, one per stroke of the letter; `--w-t` (0 top row → 1 bottom row) slides them along the
-   diagonals, so stacked rows read as \/\/. The strokes are written left to right, then a full-width bar
-   wipes across every row and off again, uncovering the list. Transform-only, so it stays on the
-   compositor. Must finish inside VIEW_ENTER_DONE_MS (ProjectsIndex.tsx), when `data-entered` ends it. */
+/* List entrance: a big "W" (for Work) built from blocks sweeps across the rows and uncovers them,
+   replacing the per-row rule draw and text fade on the desktop list. Each row carries four blocks, one
+   per stroke of the letter; `--w-t` (0 top row → 1 bottom row) slides them along the diagonals, so the
+   stacked rows read as \/\/. Every block grows from no width to its own while the whole letter
+   travels left to right; a cover in the page colour is pinned to the first stroke, so the row (text
+   and rule) appears behind the letter as it passes. Transform-only, so it stays on the compositor.
+   Must finish inside VIEW_ENTER_DONE_MS (ProjectsIndex.tsx), when `data-entered` ends it. */
 .wBar {
-  --w-stroke: 6.5%;
-  --w-stroke-gap: 80ms; /* between the four strokes */
-  --w-stroke-run: 100ms; /* top-to-bottom travel within one stroke */
-  --w-fill-at: 500ms;
-  --w-fill-stagger: 10ms;
+  /* Tuning knobs. Widths and distances are in row widths (1cqw = 1% of the row). */
+  --w-stroke: 6.5cqw; /* block width */
+  --w-from: -34cqw; /* where the letter starts, relative to its resting place */
+  --w-to: 106cqw; /* how far it travels; far enough for the first stroke to leave the row */
+  --w-ms: 1040ms; /* whole sweep */
+  --w-grow-ms: 420ms; /* each block: no width → full width */
+  --w-ease: cubic-bezier(0.45, 0, 0.25, 1);
 
   position: absolute;
   inset: 0;
   z-index: 1;
   overflow: hidden;
   pointer-events: none;
+  container-type: inline-size;
 }
 
 .wStroke,
-.wFill {
+.wCover {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: var(--fg-color);
+  /* `--w-x`: 0 → 1 across the row, kept inside it. */
+  left: calc((100cqw - var(--w-stroke)) * var(--w-x));
+  translate: var(--w-from) 0;
 }
 
 .wStroke {
-  /* `--w-x`: 0 → 1 across the row, kept inside it. `--w-u`: 0 → 1 along the stroke as it is written. */
-  left: calc((100% - var(--w-stroke)) * var(--w-x));
   width: var(--w-stroke);
-  transform: scaleX(0);
+  background: var(--fg-color);
+  scale: 0 1;
+  transform-origin: left center;
   animation:
-    wStroke 160ms var(--ease-out) both,
-    wStrokeHide 1ms linear both;
-  animation-delay:
-    calc(var(--w-k) * var(--w-stroke-gap) + var(--w-u) * var(--w-stroke-run)),
-    calc(var(--w-fill-at) + var(--w-row, 0) * var(--w-fill-stagger) + 170ms);
+    wTravel var(--w-ms) var(--w-ease) both,
+    wGrow var(--w-grow-ms) var(--ease-out) both;
+}
+
+/* Hides everything to the right of the first stroke; travels with it. */
+.wCover {
+  --w-x: calc(var(--w-t, 0) * 0.25);
+
+  width: 200cqw;
+  background: var(--bg-color);
+  animation: wTravel var(--w-ms) var(--w-ease) both;
 }
 
 .wStroke[data-stroke="1"] {
-  --w-k: 0;
   --w-x: calc(var(--w-t, 0) * 0.25);
-  --w-u: var(--w-t, 0);
 }
 
 .wStroke[data-stroke="2"] {
-  --w-k: 1;
   --w-x: calc(0.5 - var(--w-t, 0) * 0.25);
-  --w-u: calc(1 - var(--w-t, 0));
 }
 
 .wStroke[data-stroke="3"] {
-  --w-k: 2;
   --w-x: calc(0.5 + var(--w-t, 0) * 0.25);
-  --w-u: var(--w-t, 0);
 }
 
 .wStroke[data-stroke="4"] {
-  --w-k: 3;
   --w-x: calc(1 - var(--w-t, 0) * 0.25);
-  --w-u: calc(1 - var(--w-t, 0));
 }
 
-.wFill {
-  left: 0;
-  right: 0;
-  transform: translate3d(-101%, 0, 0);
-  animation: wFill 500ms var(--ease-move) both;
-  animation-delay: calc(var(--w-fill-at) + var(--w-row, 0) * var(--w-fill-stagger));
+/* The W does the revealing on the desktop list, so the rows sit ready underneath it. */
+@media (prefers-reduced-motion: no-preference) {
+  .table:not([data-mobile-list="true"]) .row::before,
+  .table:not([data-mobile-list="true"]) .row .identity,
+  .table:not([data-mobile-list="true"]) .row .descriptor,
+  .table:not([data-mobile-list="true"]) .row .year {
+    animation: none;
+  }
 }
 
 /* Anything that is not a fresh list entrance: no W. */
@@ -1039,35 +1046,23 @@
   }
 }
 
-@keyframes wStroke {
+@keyframes wTravel {
   from {
-    transform: scaleX(0);
+    translate: var(--w-from) 0;
   }
 
   to {
-    transform: scaleX(1);
+    translate: var(--w-to) 0;
   }
 }
 
-/* Drops the strokes once the full bar covers them, so nothing is left behind when it wipes off. */
-@keyframes wStrokeHide {
+@keyframes wGrow {
+  from {
+    scale: 0 1;
+  }
+
   to {
-    visibility: hidden;
-  }
-}
-
-@keyframes wFill {
-  0% {
-    transform: translate3d(-101%, 0, 0);
-  }
-
-  34%,
-  52% {
-    transform: translate3d(0, 0, 0);
-  }
-
-  100% {
-    transform: translate3d(101%, 0, 0);
+    scale: 1 1;
   }
 }
 
