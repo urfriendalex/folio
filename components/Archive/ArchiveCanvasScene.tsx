@@ -299,6 +299,89 @@ function applyImageTextureSettings(texture: THREE.Texture) {
   texture.needsUpdate = true;
 }
 
+/**
+ * Decoded images are kept across visits, but every new canvas has to upload them to the GPU again.
+ * Left to the renderer, all of them upload in the first frame they are drawn, which froze the page for
+ * about half a second on entry. Planes instead wait here: images are decoded off the main thread, then
+ * uploaded one per frame, and each plane keeps its placeholder until its own texture is on the GPU.
+ */
+type TextureUploads = {
+  done: WeakSet<THREE.Texture>;
+  queue: THREE.Texture[];
+  waiting: Map<THREE.Texture, Set<() => void>>;
+};
+
+function createTextureUploads(): TextureUploads {
+  return { done: new WeakSet(), queue: [], waiting: new Map() };
+}
+
+/** Belongs to the mounted canvas; replaced whenever a new renderer is created. */
+let textureUploads = createTextureUploads();
+
+function isTextureOnGpu(texture: THREE.Texture) {
+  /* Video frames are uploaded every frame anyway, and one frame is cheap. */
+  return texture instanceof THREE.VideoTexture || textureUploads.done.has(texture);
+}
+
+function requestTextureUpload(texture: THREE.Texture, onDone: () => void) {
+  if (isTextureOnGpu(texture)) {
+    onDone();
+    return () => undefined;
+  }
+
+  const uploads = textureUploads;
+  const waiting = uploads.waiting.get(texture);
+
+  if (waiting) {
+    waiting.add(onDone);
+  } else {
+    uploads.waiting.set(texture, new Set([onDone]));
+
+    const enqueue = () => {
+      uploads.queue.push(texture);
+    };
+    const image = texture.image as HTMLImageElement | undefined;
+
+    if (image instanceof HTMLImageElement && typeof image.decode === "function") {
+      image.decode().then(enqueue, enqueue);
+    } else {
+      enqueue();
+    }
+  }
+
+  return () => {
+    uploads.waiting.get(texture)?.delete(onDone);
+  };
+}
+
+function ArchiveTextureUploader() {
+  const gl = useThree((state) => state.gl);
+
+  useLayoutEffect(() => {
+    textureUploads = createTextureUploads();
+
+    return () => {
+      textureUploads = createTextureUploads();
+    };
+  }, [gl]);
+
+  useFrame(() => {
+    const uploads = textureUploads;
+    const texture = uploads.queue.shift();
+
+    if (!texture) {
+      return;
+    }
+
+    gl.initTexture(texture);
+    uploads.done.add(texture);
+    uploads.waiting.get(texture)?.forEach((onDone) => onDone());
+    uploads.waiting.delete(texture);
+  });
+
+  return null;
+}
+
 function applyVideoTextureSettings(texture: THREE.Texture) {
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
@@ -526,7 +609,7 @@ function MediaPlane({
   const [videoIntrinsic, setVideoIntrinsic] = useState<{ width: number; height: number } | null>(null);
   const [trackedMediaUrl, setTrackedMediaUrl] = useState(media.url);
   const texture = useMemo(() => getTexture(media), [media]);
-  const isReady = isTextureLoaded(texture);
+  const isReady = isTextureLoaded(texture) && isTextureOnGpu(texture);
   const placeholderTexture = useMemo(
     () => getPlaceholderGridTexture(media.width, media.height),
     [media.width, media.height],
@@ -668,6 +751,8 @@ function MediaPlane({
       material.color.set(placeholderColor);
     }
 
+    let cancelUpload: (() => void) | undefined;
+
     if (!isReady) {
       getTexture(media, (result) => {
         if (isCancelled) {
@@ -678,13 +763,20 @@ function MediaPlane({
           return;
         }
 
-        state.ready = true;
-        forceRender((value) => value + 1);
+        cancelUpload = requestTextureUpload(result.texture, () => {
+          if (isCancelled) {
+            return;
+          }
+
+          state.ready = true;
+          forceRender((value) => value + 1);
+        });
       });
     }
 
     return () => {
       isCancelled = true;
+      cancelUpload?.();
     };
   }, [forceRender, isReady, media, placeholderColor, placeholderTexture]);
 
@@ -1635,6 +1727,7 @@ export function ArchiveCanvasScene({
           }}
         >
           <ArchiveWebglGpuDiagnostics />
+          <ArchiveTextureUploader />
           <color attach="background" args={[sceneBackground]} />
           <fog attach="fog" args={[sceneBackground, 120, 320]} />
           <SceneController

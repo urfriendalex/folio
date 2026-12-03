@@ -13,6 +13,8 @@ const PREPARING_EXIT_MS = 640;
 /** Visible time before the interaction hint begins to fade out */
 const HINT_VISIBLE_MS = 3200;
 const HINT_FADE_MS = 336;
+/** On a return visit the media is already in memory, so the overlay only appears if loading drags on. */
+const RETURN_VISIT_OVERLAY_DELAY_MS = 400;
 const ASSET_LOADING_LINE_MS = 2600;
 const ASSET_LOADING_EXIT_MS = 180;
 const ASSET_LOADING_LINES = [
@@ -26,6 +28,10 @@ const ASSET_LOADING_LINES = [
 const ASSET_LOADING_LINE_SIZER = ASSET_LOADING_LINES.reduce((longest, line) =>
   line.length >= longest.length ? line : longest,
 );
+
+/* Per page load, not per mount: coming back to the archive should not replay the intro. */
+let archiveHasBeenReady = false;
+let archiveHintPlayed = false;
 
 type SceneLoadState = {
   active: boolean;
@@ -202,10 +208,11 @@ export function ArchiveCanvas({ items, children }: ArchiveCanvasProps) {
   const [focusLabel, setFocusLabel] = useState<string>("");
   const [sceneLoadState, setSceneLoadState] = useState<SceneLoadState | null>(null);
   /** Lets the preparing overlay play its exit animation after the first media becomes available. */
-  const [preparingOverlayDismissed, setPreparingOverlayDismissed] = useState(false);
+  const [preparingOverlayDismissed, setPreparingOverlayDismissed] = useState(() => archiveHasBeenReady);
+  /** False on a return visit until loading has taken long enough to be worth announcing. */
+  const [overlayArmed, setOverlayArmed] = useState(() => !archiveHasBeenReady);
   const [hintVisible, setHintVisible] = useState(false);
   const [hintExiting, setHintExiting] = useState(false);
-  const hintPlayedRef = useRef(false);
   const lastHoverLabelRef = useRef<string>("");
   const lastFocusLabelRef = useRef<string>("");
   const viewportRef = useRef<HTMLElement | null>(null);
@@ -253,11 +260,17 @@ export function ArchiveCanvas({ items, children }: ArchiveCanvasProps) {
   const hideSceneUntilReady = isPreparing;
 
   useEffect(() => {
-    if (!isPreparing) return;
+    if (!isPreparing || overlayArmed) return;
+    const id = window.setTimeout(() => setOverlayArmed(true), RETURN_VISIT_OVERLAY_DELAY_MS);
+    return () => window.clearTimeout(id);
+  }, [isPreparing, overlayArmed]);
+
+  useEffect(() => {
+    if (!isPreparing || !overlayArmed) return;
     queueMicrotask(() => {
       setPreparingOverlayDismissed(false);
     });
-  }, [isPreparing]);
+  }, [isPreparing, overlayArmed]);
 
   useEffect(() => {
     if (isPreparing || preparingOverlayDismissed) return;
@@ -265,13 +278,17 @@ export function ArchiveCanvas({ items, children }: ArchiveCanvasProps) {
     return () => window.clearTimeout(id);
   }, [isPreparing, preparingOverlayDismissed]);
 
-  const showPreparingOverlay = isPreparing || !preparingOverlayDismissed;
+  const showPreparingOverlay = overlayArmed && (isPreparing || !preparingOverlayDismissed);
   const preparingOverlayExiting = !isPreparing && showPreparingOverlay;
 
   useEffect(() => {
-    if (!experienceReady || hintPlayedRef.current) return;
+    if (!experienceReady) return;
 
-    hintPlayedRef.current = true;
+    archiveHasBeenReady = true;
+
+    if (archiveHintPlayed) return;
+
+    archiveHintPlayed = true;
 
     const reducedMotion =
       typeof window !== "undefined" &&
