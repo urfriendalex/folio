@@ -1797,17 +1797,17 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
       return;
     }
 
+    /* Measure a row, not the table: rows bleed past it through negative inline margins. */
     const table = tableRef.current;
-    const width = table?.clientWidth;
-    if (!table || !width) {
+    const row = table?.querySelector<HTMLElement>('[role="listitem"]');
+    const width = row?.offsetWidth;
+    const rowHeight = row?.offsetHeight;
+    if (!table || !width || !rowHeight) {
       return;
     }
 
-    const rowHeight = table.querySelector<HTMLElement>('[role="listitem"]')?.offsetHeight;
-    if (rowHeight) {
-      const top = Math.max(0, table.getBoundingClientRect().top);
-      setWRows(Math.max(2, Math.floor((window.innerHeight - top) / rowHeight)));
-    }
+    const top = Math.max(0, table.getBoundingClientRect().top);
+    setWRows(Math.max(2, Math.floor((window.innerHeight - top) / rowHeight)));
 
     const next = wTimingForWidth(width);
     setWTiming((current) =>

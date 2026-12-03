@@ -553,7 +553,14 @@
   }
 }
 
-/* Anything that is not a fresh list entrance: no W. */
+/* The frozen outgoing clone must not replay it (the rule above outranks the `.viewGhost` opt-out). */
+.viewGhost .table[data-mobile-list="true"] .row::before {
+  animation: none;
+}
+
+/* Anything that is not a fresh list entrance: no W. Without JS nothing would ever end it, or tell a
+   phone from a desktop. */
+:global(html:not(.js-enabled)) .wBar,
 .viewGhost .wBar,
 .table[data-mobile-list="true"] .wBar,
 .table[data-outgoing="true"] .wBar,
