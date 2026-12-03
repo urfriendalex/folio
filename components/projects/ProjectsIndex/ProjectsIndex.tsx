@@ -2183,7 +2183,14 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
                     className={styles.row}
                     data-slug={project.slug}
                     role="listitem"
-                    style={{ "--item-index": Math.min(index, VIEW_ENTER_STAGGER_CAP) } as CSSProperties}
+                    style={
+                      {
+                        "--item-index": Math.min(index, VIEW_ENTER_STAGGER_CAP),
+                        "--w-row": index,
+                        /* 0 on the first row, 1 on the last: how far down the "W" this row sits. */
+                        "--w-t": visibleProjects.length > 1 ? index / (visibleProjects.length - 1) : 0,
+                      } as CSSProperties
+                    }
                     data-active={
                       isActive && (!isMobile || (pinList && listPinActive)) ? "true" : undefined
                     }
@@ -2201,6 +2208,13 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
                     onFocus={() => handleRowFocus(project.slug)}
                     ref={isList ? (node) => setRowNode(project.slug, node) : undefined}
                   >
+                    <span className={styles.wBar} aria-hidden="true">
+                      <span className={styles.wStroke} data-stroke="1" />
+                      <span className={styles.wStroke} data-stroke="2" />
+                      <span className={styles.wStroke} data-stroke="3" />
+                      <span className={styles.wStroke} data-stroke="4" />
+                      <span className={styles.wFill} />
+                    </span>
                     <span className={styles.identity}>
                       <span className={styles.name} data-view-morph-title="">
                         {project.title}

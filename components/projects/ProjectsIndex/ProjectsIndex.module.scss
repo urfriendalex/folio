@@ -432,6 +432,95 @@
   animation-delay: calc(var(--index-text-lag) + var(--item-index, 0) * var(--index-stagger));
 }
 
+/* List entrance: a big "W" (for Work) written across the rows in blocks. Each row carries four short
+   blocks, one per stroke of the letter; `--w-t` (0 top row → 1 bottom row) slides them along the
+   diagonals, so stacked rows read as \/\/. The strokes are written left to right, then a full-width bar
+   wipes across every row and off again, uncovering the list. Transform-only, so it stays on the
+   compositor. Must finish inside VIEW_ENTER_DONE_MS (ProjectsIndex.tsx), when `data-entered` ends it. */
+.wBar {
+  --w-stroke: 6.5%;
+  --w-stroke-gap: 80ms; /* between the four strokes */
+  --w-stroke-run: 100ms; /* top-to-bottom travel within one stroke */
+  --w-fill-at: 500ms;
+  --w-fill-stagger: 10ms;
+
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.wStroke,
+.wFill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--fg-color);
+}
+
+.wStroke {
+  /* `--w-x`: 0 → 1 across the row, kept inside it. `--w-u`: 0 → 1 along the stroke as it is written. */
+  left: calc((100% - var(--w-stroke)) * var(--w-x));
+  width: var(--w-stroke);
+  transform: scaleX(0);
+  animation:
+    wStroke 160ms var(--ease-out) both,
+    wStrokeHide 1ms linear both;
+  animation-delay:
+    calc(var(--w-k) * var(--w-stroke-gap) + var(--w-u) * var(--w-stroke-run)),
+    calc(var(--w-fill-at) + var(--w-row, 0) * var(--w-fill-stagger) + 170ms);
+}
+
+.wStroke[data-stroke="1"] {
+  --w-k: 0;
+  --w-x: calc(var(--w-t, 0) * 0.25);
+  --w-u: var(--w-t, 0);
+}
+
+.wStroke[data-stroke="2"] {
+  --w-k: 1;
+  --w-x: calc(0.5 - var(--w-t, 0) * 0.25);
+  --w-u: calc(1 - var(--w-t, 0));
+}
+
+.wStroke[data-stroke="3"] {
+  --w-k: 2;
+  --w-x: calc(0.5 + var(--w-t, 0) * 0.25);
+  --w-u: var(--w-t, 0);
+}
+
+.wStroke[data-stroke="4"] {
+  --w-k: 3;
+  --w-x: calc(1 - var(--w-t, 0) * 0.25);
+  --w-u: calc(1 - var(--w-t, 0));
+}
+
+.wFill {
+  left: 0;
+  right: 0;
+  transform: translate3d(-101%, 0, 0);
+  animation: wFill 500ms var(--ease-move) both;
+  animation-delay: calc(var(--w-fill-at) + var(--w-row, 0) * var(--w-fill-stagger));
+}
+
+/* Anything that is not a fresh list entrance: no W. */
+.viewGhost .wBar,
+.table[data-mobile-list="true"] .wBar,
+.table[data-outgoing="true"] .wBar,
+.page[data-filter-motion="true"] .wBar,
+.page[data-view-morph="true"] .wBar,
+.page[data-entered="true"] .wBar,
+:global(html.reveals-enabled) .page:not([data-enter-ready="true"]) .wBar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wBar {
+    display: none;
+  }
+}
+
 /* The shown view fades out in place (opacity only, so it runs on the compositor), then the next one mounts. */
 .table[data-outgoing="true"],
 .grid[data-outgoing="true"] {
@@ -947,6 +1036,38 @@
 
   to {
     opacity: 1;
+  }
+}
+
+@keyframes wStroke {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* Drops the strokes once the full bar covers them, so nothing is left behind when it wipes off. */
+@keyframes wStrokeHide {
+  to {
+    visibility: hidden;
+  }
+}
+
+@keyframes wFill {
+  0% {
+    transform: translate3d(-101%, 0, 0);
+  }
+
+  34%,
+  52% {
+    transform: translate3d(0, 0, 0);
+  }
+
+  100% {
+    transform: translate3d(101%, 0, 0);
   }
 }
 
