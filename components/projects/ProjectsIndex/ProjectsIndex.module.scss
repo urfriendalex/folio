@@ -523,6 +523,25 @@
   }
 }
 
+/* Phone list entrance: no W (it cannot be read at that width), but each row's rule arrives in the
+   site's pixel language. It is plotted left to right as a dotted line in hard steps, then inked solid
+   from the left while the row's text lands. Both parts finish inside `--index-rule-ms`, which is what
+   VIEW_ENTER_DONE_MS waits for; after that the plain solid rule takes over. */
+@media (prefers-reduced-motion: no-preference) {
+  .table[data-mobile-list="true"] .row::before {
+    --rule-plot-ms: 380ms;
+    --rule-ink-lag: 200ms;
+    --rule-row-delay: calc(var(--index-rule-delay) + var(--item-index, 0) * var(--index-stagger));
+
+    animation:
+      indexRule var(--rule-plot-ms) steps(14, end) both,
+      indexRuleInk calc(var(--index-rule-ms) - var(--rule-ink-lag)) var(--ease-draw) both;
+    animation-delay:
+      var(--rule-row-delay),
+      calc(var(--rule-row-delay) + var(--rule-ink-lag));
+  }
+}
+
 /* Anything that is not a fresh list entrance: no W. */
 .viewGhost .wBar,
 .table[data-mobile-list="true"] .wBar,
@@ -1045,6 +1064,32 @@
 
   to {
     clip-path: inset(0 0 0 0);
+  }
+}
+
+/* Dots underneath, a solid layer growing over them from the left. The image is the same in both
+   frames, so only the solid layer's width animates. */
+@keyframes indexRuleInk {
+  from {
+    background-color: transparent;
+    background-image:
+      linear-gradient(var(--line-color), var(--line-color)),
+      repeating-linear-gradient(90deg, var(--line-color) 0 2px, transparent 2px 5px);
+    background-repeat: no-repeat, repeat;
+    background-size:
+      0% 100%,
+      auto;
+  }
+
+  to {
+    background-color: transparent;
+    background-image:
+      linear-gradient(var(--line-color), var(--line-color)),
+      repeating-linear-gradient(90deg, var(--line-color) 0 2px, transparent 2px 5px);
+    background-repeat: no-repeat, repeat;
+    background-size:
+      100% 100%,
+      auto;
   }
 }
 
