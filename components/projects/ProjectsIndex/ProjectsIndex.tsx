@@ -1738,7 +1738,9 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
   }, [leaving, view]);
 
   useEffect(() => {
-    if (leaving || reducedMotion) {
+    /* The entrance is held until `enterReady` (hydrated, preloader done); count from there, or a
+       direct load would mark it finished before it was ever shown. */
+    if (leaving || reducedMotion || !enterReady) {
       return;
     }
 
@@ -1747,7 +1749,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
     }, VIEW_ENTER_DONE_MS);
 
     return () => window.clearTimeout(id);
-  }, [view, layoutEpoch, leaving, reducedMotion]);
+  }, [enterReady, view, layoutEpoch, leaving, reducedMotion]);
 
   const filterItemNodes = () =>
     Array.from(
