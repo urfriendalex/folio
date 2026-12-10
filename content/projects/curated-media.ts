@@ -4,6 +4,48 @@ type ProjectCuratedMedia = Pick<ProjectEntry, "thumbnail" | "media">;
 
 /** Checked-in captures that are edited directly and must not be overwritten by the media generator. */
 export const curatedProjectMedia = {
+  "foca-loca": {
+    thumbnail: {
+      desktop: {
+        poster: "/projects/foca-loca/thumbnail-v2.png",
+        video: "/projects/foca-loca/thumbnail-v2.mp4",
+        width: 1956,
+        height: 1048,
+      },
+    },
+    media: [
+      {
+        kind: "video",
+        alt: "Foca Loca homepage from the hero film through the location and footer",
+        desktop: {
+          src: "/projects/foca-loca/media-01-v5.mp4",
+          poster: "/projects/foca-loca/media-01-poster-v5.png",
+          width: 1956,
+          height: 1048,
+        },
+      },
+      {
+        kind: "video",
+        alt: "Foca Loca About page opening and bakery story",
+        desktop: {
+          src: "/projects/foca-loca/media-02-v3.mp4",
+          poster: "/projects/foca-loca/media-02-poster-v3.png",
+          width: 1956,
+          height: 1048,
+        },
+      },
+      {
+        kind: "video",
+        alt: "Foca Loca Contact page with shop details and enquiry options",
+        desktop: {
+          src: "/projects/foca-loca/media-03-v4.mp4",
+          poster: "/projects/foca-loca/media-03-poster-v4.png",
+          width: 1956,
+          height: 1048,
+        },
+      },
+    ],
+  },
   "y2k-warsaw": {
     "thumbnail": {
       "desktop": {
