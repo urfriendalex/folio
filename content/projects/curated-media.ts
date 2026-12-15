@@ -4,6 +4,120 @@ type ProjectCuratedMedia = Pick<ProjectEntry, "thumbnail" | "media">;
 
 /** Checked-in captures that are edited directly and must not be overwritten by the media generator. */
 export const curatedProjectMedia = {
+  "aryna-ostapenko": {
+    "thumbnail": {
+      "desktop": {
+        "video": "/projects/aryna-ostapenko/thumbnail-v1.mp4",
+        "poster": "/projects/aryna-ostapenko/thumbnail-v1.png",
+        "width": 1956,
+        "height": 1048
+      }
+    },
+    "media": [
+      {
+        "kind": "video",
+        "alt": "The dark WebGL carousel rearranges around VOID from Wheel to DNA to Spiral",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/aryna-ostapenko/desktop-styles-v1.mp4",
+          "poster": "/projects/aryna-ostapenko/desktop-styles-poster-v1.png",
+          "width": 1956,
+          "height": 1048
+        }
+      },
+      {
+        "kind": "image",
+        "alt": "VOID surrounded by tilted covers in the Drift layout",
+        "desktop": {
+          "src": "/projects/aryna-ostapenko/still-desktop-drift.png",
+          "width": 1956,
+          "height": 1048
+        }
+      },
+      {
+        "kind": "video",
+        "alt": "Slide dissolves into Grid, then the type index switches to dark mode and returns to Grid",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/aryna-ostapenko/desktop-layouts-v2.mp4",
+          "poster": "/projects/aryna-ostapenko/desktop-layouts-poster-v2.png",
+          "width": 1956,
+          "height": 1048
+        }
+      },
+      {
+        "kind": "video",
+        "alt": "A sequence of photographs opens the VOID editorial and folds back into the curved carousel",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/aryna-ostapenko/desktop-void-v2.mp4",
+          "poster": "/projects/aryna-ostapenko/desktop-void-poster-v2.png",
+          "width": 1956,
+          "height": 1048
+        }
+      },
+      {
+        "kind": "image",
+        "alt": "Seven columns of campaign films, product studies and editorial portraits",
+        "desktop": {
+          "src": "/projects/aryna-ostapenko/still-desktop-grid.png",
+          "width": 1956,
+          "height": 1048
+        }
+      },
+      {
+        "kind": "video",
+        "alt": "On mobile the stack unfolds into a spiral of moving covers",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/aryna-ostapenko/mobile-styles-v1.mp4",
+          "poster": "/projects/aryna-ostapenko/mobile-styles-poster-v1.png",
+          "width": 780,
+          "height": 1680
+        }
+      },
+      {
+        "kind": "image",
+        "alt": "The Miista campaign framed by receding covers in Tunnel on mobile",
+        "desktop": {
+          "src": "/projects/aryna-ostapenko/still-mobile-tunnel.png",
+          "width": 780,
+          "height": 1680
+        }
+      },
+      {
+        "kind": "video",
+        "alt": "Opening VOID from the mobile grid and scrolling through the editorial portraits",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/aryna-ostapenko/mobile-void-v1.mp4",
+          "poster": "/projects/aryna-ostapenko/mobile-void-poster-v1.png",
+          "width": 780,
+          "height": 1680
+        }
+      },
+      {
+        "kind": "video",
+        "alt": "The mobile grid gives way to the project index and Aryna’s About panel",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/aryna-ostapenko/mobile-layouts-v1.mp4",
+          "poster": "/projects/aryna-ostapenko/mobile-layouts-poster-v1.png",
+          "width": 780,
+          "height": 1680
+        }
+      },
+      {
+        "kind": "image",
+        "alt": "Aryna’s portrait, biography and contact links on mobile",
+        "desktop": {
+          "src": "/projects/aryna-ostapenko/still-mobile-about.png",
+          "width": 780,
+          "height": 1680
+        }
+      }
+    ]
+  },
   "y2k-warsaw": {
     "thumbnail": {
       "desktop": {
