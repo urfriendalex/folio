@@ -145,69 +145,130 @@ export const curatedProjectMedia = {
     "media": [
       {
         "kind": "video",
-        "alt": "Lumano live landing with animated typography and jewelry",
+        "alt": "The Marked by Fire film gives way to selected pieces and a rotating silver ring",
         "loop": true,
         "desktop": {
-          "src": "/projects/lumano/media-01.mp4",
-          "poster": "/projects/lumano/media-01-poster.png",
-          "width": 1920,
-          "height": 1080
+          "src": "/projects/lumano/media-01-v8.mp4",
+          "poster": "/projects/lumano/media-01-poster-v8.png",
+          "width": 1956,
+          "height": 1048
         }
       },
       {
         "kind": "video",
-        "alt": "Lumano live storefront landing scroll",
+        "alt": "Worn pairs editorial photography with the jewelry in each look",
         "loop": true,
         "desktop": {
-          "src": "/projects/lumano/media-02.mp4",
-          "poster": "/projects/lumano/media-02-poster.png",
-          "width": 1920,
-          "height": 1080
-        }
-      },
-      {
-        "kind": "image",
-        "alt": "Lumano storefront homepage",
-        "desktop": {
-          "src": "/projects/lumano/media-03.png",
+          "src": "/projects/lumano/media-02-v8.mp4",
+          "poster": "/projects/lumano/media-02-poster-v8.png",
           "width": 1956,
           "height": 1048
         }
       },
       {
         "kind": "image",
-        "alt": "Lumano configurable product collection",
+        "alt": "The first Worn look and its linked jewelry on mobile",
         "desktop": {
-          "src": "/projects/lumano/media-04.png",
-          "width": 1956,
-          "height": 1048
-        }
-      },
-      {
-        "kind": "image",
-        "alt": "Lumano customized product page",
-        "desktop": {
-          "src": "/projects/lumano/media-05.png",
-          "width": 1956,
-          "height": 1048
-        }
-      },
-      {
-        "kind": "image",
-        "alt": "Lumano brand story page",
-        "desktop": {
-          "src": "/projects/lumano/media-06.png",
-          "width": 1956,
-          "height": 1048
-        }
-      },
-      {
-        "kind": "image",
-        "alt": "Lumano responsive mobile storefront",
-        "desktop": {
-          "src": "/projects/lumano/media-07.png",
+          "src": "/projects/lumano/media-12-v7.png",
           "width": 780,
           "height": 1680
+        }
+      },
+      {
+        "kind": "video",
+        "alt": "Silver Rings filtered by availability on desktop",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/lumano/media-03-v8.mp4",
+          "poster": "/projects/lumano/media-03-poster-v8.png",
+          "width": 1956,
+          "height": 1048
+        }
+      },
+      {
+        "kind": "video",
+        "alt": "Silver rings arranged in a two-column mobile collection",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/lumano/media-06-v9.mp4",
+          "poster": "/projects/lumano/media-06-poster-v9.png",
+          "width": 780,
+          "height": 1680
+        }
+      },
+      {
+        "kind": "video",
+        "alt": "Fragmento in made-to-order and ready-to-ship sizes with a close-up of the finish",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/lumano/media-10-v8.mp4",
+          "poster": "/projects/lumano/media-10-poster-v8.png",
+          "width": 1956,
+          "height": 1048
+        }
+      },
+      {
+        "kind": "video",
+        "alt": "The Fragmento size guide matches 53 mm to size 13 before the ring goes into the cart",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/lumano/media-04-v7.mp4",
+          "poster": "/projects/lumano/media-04-poster-v7.png",
+          "width": 1956,
+          "height": 1048
+        }
+      },
+      {
+        "kind": "video",
+        "alt": "The mobile calculator recommends size 13 and the cart confirms the selected ring",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/lumano/media-08-v8.mp4",
+          "poster": "/projects/lumano/media-08-poster-v8.png",
+          "width": 780,
+          "height": 1680
+        }
+      },
+      {
+        "kind": "image",
+        "alt": "Double Nail Cross pendant with the chain choice and shipping details",
+        "desktop": {
+          "src": "/projects/lumano/media-11-v7.png",
+          "width": 1956,
+          "height": 1048
+        }
+      },
+      {
+        "kind": "video",
+        "alt": "The mobile Shop menu opens to jewelry categories",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/lumano/media-07-v7.mp4",
+          "poster": "/projects/lumano/media-07-poster-v7.png",
+          "width": 780,
+          "height": 1680
+        }
+      },
+      {
+        "kind": "video",
+        "alt": "Mobile search suggests matching products as the shopper types ring",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/lumano/media-09-v7.mp4",
+          "poster": "/projects/lumano/media-09-poster-v7.png",
+          "width": 780,
+          "height": 1680
+        }
+      },
+      {
+        "kind": "video",
+        "alt": "Fire. Ash. Silver. introduces the maker and his story from Lima to Poland",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/lumano/media-05-v8.mp4",
+          "poster": "/projects/lumano/media-05-poster-v8.png",
+          "width": 1956,
+          "height": 1048
         }
       }
     ]
