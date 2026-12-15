@@ -11,6 +11,7 @@ export {
   projectFilterLabel,
 } from "./categories";
 
+import { arynaOstapenkoProject } from "./aryna-ostapenko";
 import { axirosAxfAxessProject } from "./axiros-axf-axess";
 import { dianaMilkanovaProject } from "./diana-milkanova";
 import { focaLocaProject } from "./foca-loca";
@@ -40,6 +41,7 @@ const projectEntries = [
   portfolioV1YansonsProject,
   studioIskraProject,
   focaLocaProject,
+  arynaOstapenkoProject,
 ];
 
 /* Tone previews are attached here, server-side, so a page only serializes the ones its media uses
