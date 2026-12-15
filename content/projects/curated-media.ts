@@ -67,11 +67,11 @@ export const curatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "On mobile the stack unfolds into a spiral of moving covers",
+        "alt": "Big captions appear over Miista as the mobile stack unfolds into a spiral and scrolls to VOID",
         "loop": true,
         "desktop": {
-          "src": "/projects/aryna-ostapenko/mobile-styles-v1.mp4",
-          "poster": "/projects/aryna-ostapenko/mobile-styles-poster-v1.png",
+          "src": "/projects/aryna-ostapenko/mobile-styles-v2.mp4",
+          "poster": "/projects/aryna-ostapenko/mobile-styles-poster-v2.png",
           "width": 780,
           "height": 1680
         }
