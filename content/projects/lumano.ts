@@ -1,5 +1,8 @@
+import { thumbnailToMediaSlot } from "@/lib/projectMedia";
 import type { ProjectEntry } from "./types";
 import { generatedProjectMedia } from "./generated-media";
+
+const { thumbnail, media } = generatedProjectMedia.lumano;
 
 export const lumanoProject: ProjectEntry = {
   slug: "lumano",
@@ -59,5 +62,12 @@ export const lumanoProject: ProjectEntry = {
   },
   tags: ["Shopify", "Liquid", "E-commerce", "Frontend", "Theme Development", "JavaScript", "Fashion"],
   links: [{ label: "Live Site", url: "https://lumano.eu/" }],
-  ...generatedProjectMedia["lumano"],
+  thumbnail,
+  media: [
+    {
+      ...thumbnailToMediaSlot(thumbnail),
+      alt: "Silver rings and a pendant morph into one another in Lumano’s original homepage animation",
+    },
+    ...media,
+  ],
 };

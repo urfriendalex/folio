@@ -49,6 +49,7 @@ export const projectMediaOrderIndexBySlug: Partial<
     "media-08.mp4": 8,
   },
   lumano: {
+    "thumbnail.mp4": 0,
     "media-01-v7.mp4": 1,
     "media-02-v7.mp4": 2,
     "media-12-v7.png": 3,
