@@ -148,8 +148,8 @@ export const curatedProjectMedia = {
         "alt": "The Marked by Fire film gives way to selected pieces and a rotating silver ring",
         "loop": true,
         "desktop": {
-          "src": "/projects/lumano/media-01-v7.mp4",
-          "poster": "/projects/lumano/media-01-poster-v7.png",
+          "src": "/projects/lumano/media-01-v8.mp4",
+          "poster": "/projects/lumano/media-01-poster-v8.png",
           "width": 1956,
           "height": 1048
         }
@@ -159,8 +159,8 @@ export const curatedProjectMedia = {
         "alt": "Worn pairs editorial photography with the jewelry in each look",
         "loop": true,
         "desktop": {
-          "src": "/projects/lumano/media-02-v7.mp4",
-          "poster": "/projects/lumano/media-02-poster-v7.png",
+          "src": "/projects/lumano/media-02-v8.mp4",
+          "poster": "/projects/lumano/media-02-poster-v8.png",
           "width": 1956,
           "height": 1048
         }
@@ -179,8 +179,8 @@ export const curatedProjectMedia = {
         "alt": "Silver Rings filtered by availability on desktop",
         "loop": true,
         "desktop": {
-          "src": "/projects/lumano/media-03-v7.mp4",
-          "poster": "/projects/lumano/media-03-poster-v7.png",
+          "src": "/projects/lumano/media-03-v8.mp4",
+          "poster": "/projects/lumano/media-03-poster-v8.png",
           "width": 1956,
           "height": 1048
         }
@@ -190,8 +190,8 @@ export const curatedProjectMedia = {
         "alt": "Silver rings arranged in a two-column mobile collection",
         "loop": true,
         "desktop": {
-          "src": "/projects/lumano/media-06-v7.mp4",
-          "poster": "/projects/lumano/media-06-poster-v7.png",
+          "src": "/projects/lumano/media-06-v9.mp4",
+          "poster": "/projects/lumano/media-06-poster-v9.png",
           "width": 780,
           "height": 1680
         }
@@ -201,8 +201,8 @@ export const curatedProjectMedia = {
         "alt": "Fragmento in made-to-order and ready-to-ship sizes with a close-up of the finish",
         "loop": true,
         "desktop": {
-          "src": "/projects/lumano/media-10-v7.mp4",
-          "poster": "/projects/lumano/media-10-poster-v7.png",
+          "src": "/projects/lumano/media-10-v8.mp4",
+          "poster": "/projects/lumano/media-10-poster-v8.png",
           "width": 1956,
           "height": 1048
         }
@@ -223,8 +223,8 @@ export const curatedProjectMedia = {
         "alt": "The mobile calculator recommends size 13 and the cart confirms the selected ring",
         "loop": true,
         "desktop": {
-          "src": "/projects/lumano/media-08-v7.mp4",
-          "poster": "/projects/lumano/media-08-poster-v7.png",
+          "src": "/projects/lumano/media-08-v8.mp4",
+          "poster": "/projects/lumano/media-08-poster-v8.png",
           "width": 780,
           "height": 1680
         }
@@ -265,8 +265,8 @@ export const curatedProjectMedia = {
         "alt": "Fire. Ash. Silver. introduces the maker and his story from Lima to Poland",
         "loop": true,
         "desktop": {
-          "src": "/projects/lumano/media-05-v7.mp4",
-          "poster": "/projects/lumano/media-05-poster-v7.png",
+          "src": "/projects/lumano/media-05-v8.mp4",
+          "poster": "/projects/lumano/media-05-poster-v8.png",
           "width": 1956,
           "height": 1048
         }
