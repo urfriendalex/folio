@@ -7,15 +7,17 @@ export const lizaKarasiovaProject: ProjectEntry = {
   title: "LIZA KARASIOVA",
   cardDescriptor: "STYLIST PORTFOLIO",
   categories: ["portfolio"],
-  descriptor: "A fashion stylist’s portfolio with a campaign archive and a postcard from Warsaw",
+  descriptor: "Portfolio and campaign archive for a Warsaw fashion stylist",
   year: "2026",
   lastModified: "2026-12-15",
   role: "Design + Development",
   technologies: ["Next.js", "TypeScript", "GSAP", "Lenis"],
   description:
-    "Liza Karasiova is a fashion stylist and content creator based in Warsaw. Her portfolio opens with a handwritten signature and closes with a pink postcard covered in lipstick kisses. In between, visitors can browse her campaigns as an editorial sequence or switch to a compact grid.",
+    "Liza Karasiova often styles, shoots and edits a campaign herself. Her portfolio opens with her signature and ends with a pink postcard from Warsaw, signed with lipstick kisses.",
   overview:
-    "On the About page, portraits fan out as the pointer moves across them. On Contact, the same gesture lights up a field of dots. On a phone, the portraits cycle on their own and the campaign archive fits into two columns.",
+    "The campaign archive has two views. The editorial layout gives each look room on the page. Switch to the grid to compare work for Bershka, Sinsay and other brands side by side.",
+  roleSummary:
+    "I designed and built the site around Liza’s photographs. On desktop, moving the cursor across her portrait fans out a strip of snapshots. On a phone, the portraits cycle through the same space.",
   client: { name: "Liza Karasiova", industry: "Fashion styling and content creation" },
   links: [{ label: "Live Site", url: "https://lizakarasiova.com/" }],
   ...generatedProjectMedia["liza-karasiova"],
