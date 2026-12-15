@@ -7,26 +7,24 @@ export const lumanoProject: ProjectEntry = {
   title: "LUMANO",
   cardDescriptor: "E-COMMERCE STORE",
   categories: ["ecommerce"],
-  descriptor: "Custom Shopify storefront and configurable theme system",
+  descriptor: "A Shopify storefront for handmade silver jewelry",
   year: "2026",
-  lastModified: "2026-11-08",
+  lastModified: "2026-12-15",
   role: "Solo Designer & Developer",
-  technologies: ["Shopify", "Liquid", "JavaScript", "CSS"],
+  technologies: ["Shopify", "Liquid", "JavaScript", "GSAP", "CSS"],
   shortDescription:
-    "Custom Shopify store with configurable components and complete theme control for Lumano's identity.",
+    "A bilingual Shopify store with a ring size calculator and shipping estimates for each size.",
   description:
-    "I designed and built Lumano's storefront as a fully customized Shopify theme, with configurable editorial and commerce components that the client can manage without diluting the brand.",
+    "I designed and built a Shopify store for Lumano, a silversmith working outside Warsaw. I wanted shoppers to see how a piece sits on the body and know which size to order. The Worn lookbook pairs each photograph with the pieces in it. A calculator on the product page turns a finger measurement or the diameter of a favorite ring into a recommended size.",
   overview:
-    "A dark, product-led commerce experience for handmade silver jewelry. The theme turns Shopify into a flexible brand system across landing pages, collections, products, information pages, localization, and checkout-oriented flows.",
+    "I used a black background and a spare grid so you can compare the silhouettes of several pieces at once. On a ring’s product page, close-ups fill the grid. You can study the marks in the metal, check your size and see whether the workshop has it ready or needs time to make it.",
   roleSummary:
-    "Solo design and development: creative direction, Shopify architecture, Liquid components, frontend behavior, and launch.",
+    "I worked directly with Lumano from the first layouts through launch. I designed the type, grid and motion, then adapted Shopify’s Dawn theme and built the product controls, search and cart interactions for desktop and mobile.",
   responsibilities: [
-    "Brand-led storefront design",
-    "Custom Shopify theme architecture",
-    "Configurable Liquid sections and components",
-    "Collection and product-page systems",
-    "Localization and market-aware storefront UI",
-    "Responsive interaction and launch polish",
+    "Art direction, responsive layouts and interaction design",
+    "Reusable sections for campaigns, featured pieces and the brand story",
+    "Product options, sizing logic and inventory messaging",
+    "Polish and English interfaces and market-specific pricing",
   ],
   client: {
     name: "Lumano",
@@ -36,29 +34,27 @@ export const lumanoProject: ProjectEntry = {
   collaboration: {
     team: "Solo",
     withClient: true,
-    details: "I owned the complete design and development process, working directly with the client.",
+    details: "I worked directly with Lumano on the storefront and the controls for updating it.",
   },
   stack: {
     platform: ["Shopify"],
-    frontend: ["Liquid", "JavaScript", "CSS"],
+    frontend: ["Liquid", "JavaScript", "GSAP", "CSS"],
     notes:
-      "A deeply customized Shopify theme with reusable, merchant-configurable components rather than fixed page templates.",
+      "Liquid reads inventory for each variant. JavaScript updates the product controls and cart drawer in place. GSAP handles the type and image reveals, with a reduced-motion option.",
   },
   features: [
-    "Configurable editorial homepage",
-    "Custom collection and product layouts",
-    "Theme-wide identity controls",
-    "Market, currency, and localization support",
-    "Reusable information and navigation components",
+    "Predictive search with product images and collection filters for availability",
+    "A ring calculator that accepts finger circumference or inside diameter in millimeters",
+    "Ready-to-ship sizes and production times for made-to-order pieces",
+    "A pendant selector that lists compatible chains by length, thickness and price when stocked",
+    "A cart drawer that keeps the selected size and price in view",
   ],
   impact: {
     summary:
-      "A commerce system that looks specific to Lumano while remaining practical for the client to operate.",
+      "A shopper can go from a measurement to a specific piece without leaving the product page. On the Fragmento ring, for example, a 53 mm circumference points to size 13. Selecting that size shows when it can ship.",
     highlights: [
-      "Brand identity carried through every Shopify surface",
-      "Flexible content without developer-only updates",
-      "Product-first browsing across desktop and mobile",
-      "One coherent theme across commerce and editorial content",
+      "Shoppers can compare the wait for different sizes before ordering.",
+      "Lumano can change the homepage film, featured products and editorial copy in Shopify’s theme editor.",
     ],
   },
   tags: ["Shopify", "Liquid", "E-commerce", "Frontend", "Theme Development", "JavaScript", "Fashion"],

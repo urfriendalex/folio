@@ -136,8 +136,8 @@ export const curatedProjectMedia = {
   "lumano": {
     "thumbnail": {
       "desktop": {
-        "poster": "/projects/lumano/thumbnail-v5.png",
-        "video": "/projects/lumano/thumbnail-v5.mp4",
+        "poster": "/projects/lumano/thumbnail.png",
+        "video": "/projects/lumano/thumbnail.mp4",
         "width": 1956,
         "height": 1048
       }
@@ -145,110 +145,128 @@ export const curatedProjectMedia = {
     "media": [
       {
         "kind": "video",
-        "alt": "Lumano desktop film hero scrolling into the shop collections",
+        "alt": "The Marked by Fire film gives way to selected pieces and a rotating silver ring",
         "loop": true,
         "desktop": {
-          "src": "/projects/lumano/media-01-v5.mp4",
-          "poster": "/projects/lumano/media-01-poster-v5.png",
+          "src": "/projects/lumano/media-01-v7.mp4",
+          "poster": "/projects/lumano/media-01-poster-v7.png",
           "width": 1956,
           "height": 1048
         }
       },
       {
         "kind": "video",
-        "alt": "Lumano desktop categories and info menus, then a search for ring",
+        "alt": "Worn pairs editorial photography with the jewelry in each look",
         "loop": true,
         "desktop": {
-          "src": "/projects/lumano/media-02-v5.mp4",
-          "poster": "/projects/lumano/media-02-poster-v5.png",
+          "src": "/projects/lumano/media-02-v7.mp4",
+          "poster": "/projects/lumano/media-02-poster-v7.png",
           "width": 1956,
           "height": 1048
         }
       },
       {
-        "kind": "video",
-        "alt": "Lumano desktop silver rings collection with the availability filter, a scroll, and a product-card hover",
-        "loop": true,
+        "kind": "image",
+        "alt": "The first Worn look and its linked jewelry on mobile",
         "desktop": {
-          "src": "/projects/lumano/media-03-v5.mp4",
-          "poster": "/projects/lumano/media-03-poster-v5.png",
-          "width": 1956,
-          "height": 1048
-        }
-      },
-      {
-        "kind": "video",
-        "alt": "Lumano desktop Fragmento ring: size 13, the size guide, and add to cart",
-        "loop": true,
-        "desktop": {
-          "src": "/projects/lumano/media-04-v5.mp4",
-          "poster": "/projects/lumano/media-04-poster-v5.png",
-          "width": 1956,
-          "height": 1048
-        }
-      },
-      {
-        "kind": "video",
-        "alt": "Lumano desktop about page, from the story through the footer",
-        "loop": true,
-        "desktop": {
-          "src": "/projects/lumano/media-05-v5.mp4",
-          "poster": "/projects/lumano/media-05-poster-v5.png",
-          "width": 1956,
-          "height": 1048
-        }
-      },
-      {
-        "kind": "video",
-        "alt": "Lumano mobile film hero scrolling into the Fragmento catalogue",
-        "loop": true,
-        "desktop": {
-          "src": "/projects/lumano/media-06-v5.mp4",
-          "poster": "/projects/lumano/media-06-poster-v5.png",
+          "src": "/projects/lumano/media-12-v7.png",
           "width": 780,
           "height": 1680
         }
       },
       {
         "kind": "video",
-        "alt": "Lumano mobile menu opening into the categories list",
+        "alt": "Silver Rings filtered by availability on desktop",
         "loop": true,
         "desktop": {
-          "src": "/projects/lumano/media-07-v5.mp4",
-          "poster": "/projects/lumano/media-07-poster-v5.png",
+          "src": "/projects/lumano/media-03-v7.mp4",
+          "poster": "/projects/lumano/media-03-poster-v7.png",
+          "width": 1956,
+          "height": 1048
+        }
+      },
+      {
+        "kind": "video",
+        "alt": "Silver rings arranged in a two-column mobile collection",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/lumano/media-06-v7.mp4",
+          "poster": "/projects/lumano/media-06-poster-v7.png",
           "width": 780,
           "height": 1680
         }
       },
       {
         "kind": "video",
-        "alt": "Lumano mobile Fragmento page: size guide and add to cart",
+        "alt": "Fragmento in made-to-order and ready-to-ship sizes with a close-up of the finish",
         "loop": true,
         "desktop": {
-          "src": "/projects/lumano/media-08-v5.mp4",
-          "poster": "/projects/lumano/media-08-poster-v5.png",
+          "src": "/projects/lumano/media-10-v7.mp4",
+          "poster": "/projects/lumano/media-10-poster-v7.png",
+          "width": 1956,
+          "height": 1048
+        }
+      },
+      {
+        "kind": "video",
+        "alt": "The Fragmento size guide matches 53 mm to size 13 before the ring goes into the cart",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/lumano/media-04-v7.mp4",
+          "poster": "/projects/lumano/media-04-poster-v7.png",
+          "width": 1956,
+          "height": 1048
+        }
+      },
+      {
+        "kind": "video",
+        "alt": "The mobile calculator recommends size 13 and the cart confirms the selected ring",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/lumano/media-08-v7.mp4",
+          "poster": "/projects/lumano/media-08-poster-v7.png",
+          "width": 780,
+          "height": 1680
+        }
+      },
+      {
+        "kind": "image",
+        "alt": "Double Nail Cross pendant with the chain choice and shipping details",
+        "desktop": {
+          "src": "/projects/lumano/media-11-v7.png",
+          "width": 1956,
+          "height": 1048
+        }
+      },
+      {
+        "kind": "video",
+        "alt": "The mobile Shop menu opens to jewelry categories",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/lumano/media-07-v7.mp4",
+          "poster": "/projects/lumano/media-07-poster-v7.png",
           "width": 780,
           "height": 1680
         }
       },
       {
         "kind": "video",
-        "alt": "Lumano mobile search for silver, with suggestions and products",
+        "alt": "Mobile search suggests matching products as the shopper types ring",
         "loop": true,
         "desktop": {
-          "src": "/projects/lumano/media-09-v5.mp4",
-          "poster": "/projects/lumano/media-09-poster-v5.png",
+          "src": "/projects/lumano/media-09-v7.mp4",
+          "poster": "/projects/lumano/media-09-poster-v7.png",
           "width": 780,
           "height": 1680
         }
       },
       {
         "kind": "video",
-        "alt": "Lumano desktop buyer path from the hero through featured pieces, Fragmento size and add to cart, then the cart drawer",
+        "alt": "Fire. Ash. Silver. introduces the maker and his story from Lima to Poland",
         "loop": true,
         "desktop": {
-          "src": "/projects/lumano/media-10-v5.mp4",
-          "poster": "/projects/lumano/media-10-poster-v5.png",
+          "src": "/projects/lumano/media-05-v7.mp4",
+          "poster": "/projects/lumano/media-05-poster-v7.png",
           "width": 1956,
           "height": 1048
         }
