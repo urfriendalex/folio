@@ -18,8 +18,6 @@
 }
 
 .frost {
-  --explore-cue-frost: blur(var(--blur-glass-md)) saturate(120%);
-
   left: calc(var(--cue-x) - (var(--cue-size) * var(--cue-grow) / 2));
   top: calc(var(--cue-y) - (var(--cue-size) * var(--cue-grow) / 2));
   z-index: 25;

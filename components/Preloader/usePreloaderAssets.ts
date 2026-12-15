@@ -56,7 +56,7 @@ function resourceWeight(entry: PerformanceResourceTiming) {
 }
 
 function isPreloaderOwnedImage(image: HTMLImageElement) {
-  return Boolean(image.closest("[data-preloader-overlay='true']"));
+  return Boolean(image.closest("[data-preloader-overlay='true'], [data-gpu-warmup='true']"));
 }
 
 function shouldTrackImage(image: HTMLImageElement) {
