@@ -93,3 +93,13 @@ export type ProjectEntry = {
   tags?: string[];
   links?: ProjectLink[];
 };
+
+/** What listings read (Work index, home Work, cards). Pages send only this to the browser: a full
+    entry carries the whole gallery, which a listing never shows. */
+export type ProjectSummary = Pick<
+  ProjectEntry,
+  "slug" | "title" | "cardDescriptor" | "categories" | "descriptor" | "year" | "thumbnail" | "links"
+>;
+
+/** Previous / next on a project page: a link and its label. */
+export type ProjectSiblingLink = Pick<ProjectEntry, "slug" | "title">;

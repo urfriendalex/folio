@@ -2,7 +2,7 @@ import { ProjectMedia } from "@/components/media/ProjectMedia/ProjectMedia";
 import { ScrollReveal } from "@/components/motion/ScrollReveal/ScrollReveal";
 import { IntentPrefetchLink } from "@/components/navigation/IntentPrefetchLink";
 import type { UseRevealOnViewOptions } from "@/components/motion/shared/useRevealOnView";
-import type { ProjectEntry } from "@/content/projects/types";
+import type { ProjectSummary } from "@/content/projects/types";
 import { PROJECT_CARD_IMAGE_SIZES, thumbnailToMediaSlot } from "@/lib/projectMedia";
 import { ExploreMediaLink } from "./ExploreMediaLink";
 import styles from "./ProjectCard.module.scss";
@@ -14,7 +14,7 @@ const projectCardRevealOptions = {
 } as const;
 
 type ProjectCardProps = {
-  project: ProjectEntry;
+  project: ProjectSummary;
   index: number;
   immediate?: boolean;
   visible?: boolean;
@@ -26,6 +26,8 @@ type ProjectCardProps = {
   imagePreload?: boolean;
   loading?: "eager" | "lazy";
   sizes?: string;
+  /** See `ProjectMedia`: `whenSeen` where the cards sit below the first screen (home Work). */
+  videoPreload?: "auto" | "whenSeen";
 };
 
 function VisitArrowIcon() {
@@ -61,6 +63,7 @@ export function ProjectCard({
   imagePreload = false,
   loading = index < 2 ? "eager" : "lazy",
   sizes = PROJECT_CARD_IMAGE_SIZES,
+  videoPreload,
 }: ProjectCardProps) {
   const projectHref = `/projects/${project.slug}`;
   const externalUrl = project.links?.[0]?.url;
@@ -86,6 +89,7 @@ export function ProjectCard({
             sizes={sizes}
             imagePreload={imagePreload}
             loading={loading}
+            videoPreload={videoPreload}
           />
         </ExploreMediaLink>
         <footer className={styles.meta}>

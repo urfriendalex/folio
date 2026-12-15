@@ -1,5 +1,5 @@
 import { normalizeProjectMediaSlots } from "@/lib/projectMedia";
-import type { ProjectMediaAsset, ProjectThumbnailVariant } from "./types";
+import type { ProjectMediaAsset, ProjectSummary, ProjectThumbnailVariant } from "./types";
 import { projectMediaTones } from "./media-tones";
 
 export type { ProjectCategory, ProjectFilterId } from "./categories";
@@ -76,6 +76,18 @@ export const projects = [...projectEntries]
       mobile: withAssetTone(slot.mobile),
     })),
   }));
+
+/** Listing-sized copies for client components: no gallery, and only the live-site link a card shows. */
+export const projectSummaries: ProjectSummary[] = projects.map((project) => ({
+  slug: project.slug,
+  title: project.title,
+  cardDescriptor: project.cardDescriptor,
+  categories: project.categories,
+  descriptor: project.descriptor,
+  year: project.year,
+  thumbnail: project.thumbnail,
+  links: project.links?.slice(0, 1),
+}));
 
 /** Home Work section teaser; full list lives on `/projects`. */
 export const HOME_RECENT_PROJECT_COUNT = 6;

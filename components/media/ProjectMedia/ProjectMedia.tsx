@@ -19,6 +19,7 @@ import {
   projectMediaPlaceholderGridForAsset,
   type ProjectMediaPlaceholderGrid as ProjectMediaPlaceholderGridShape,
 } from "@/lib/projectMedia";
+import { subscribeVideoHold, videoHoldServerSnapshot, videoHoldSnapshot } from "@/lib/routeWarmup";
 import styles from "./ProjectMedia.module.scss";
 
 type ProjectMediaProps = {
@@ -38,6 +39,17 @@ type ProjectMediaProps = {
       `view` keeps the loading grid (over the tone preview) until the asset is decoded *and* on screen,
       then crossfades it out while the media fades in — never a half-loaded state (project page stills). */
   reveal?: "fade" | "instant" | "view";
+  /** How much of the clip is fetched before it has been on screen. `auto` (default): all of it.
+      `whenSeen`: only its opening (`preload="metadata"`) until the media has actually been in view;
+      for clips below the first screen, which `auto` downloads in full for visitors who never scroll
+      to them. The `<video>` is still put on the page at the usual time, ahead of arrival, so its
+      decoder is not starting up in the frames where its card scrolls in. */
+  videoPreload?: "auto" | "whenSeen";
+  /** Poster only: the clip is not requested while this is set (a layer that is on its way out). */
+  holdVideo?: boolean;
+  /** Wait this long after mount before requesting the clip, unless it has already played once. For
+      previews the pointer sweeps across: a row that is only passed over never starts a download. */
+  videoDelayMs?: number;
 };
 
 type UseIntersectionOptions = {
@@ -234,6 +246,19 @@ function requestVideoMount(grant: () => void, priority: boolean) {
   return () => releaseVideoMount(job);
 }
 
+/**
+ * Taking a `<video>` off the page does not stop its download. Let go of the source once the element is
+ * really gone; one still on the page (re-homed into a view ghost, or a replayed effect) is left alone.
+ */
+export function releaseDetachedVideo(video: HTMLVideoElement) {
+  if (video.isConnected || !video.hasAttribute("src")) {
+    return;
+  }
+
+  video.removeAttribute("src");
+  video.load();
+}
+
 const loadedProjectMediaSources = new Set<string>();
 
 function markProjectMediaSourceLoaded(...sources: Array<string | null | undefined>) {
@@ -266,6 +291,9 @@ function ProjectMediaInner({
   loading = "lazy",
   imagePreload = false,
   reveal = "fade",
+  videoPreload = "auto",
+  holdVideo = false,
+  videoDelayMs = 0,
   placeholderClassName,
 }: ProjectMediaInnerProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -293,17 +321,43 @@ function ProjectMediaInner({
     hasLoadedProjectMediaSource(activeAsset.poster)
   ));
   const [videoReady, setVideoReady] = useState(false);
-  const wantsVideo = media.kind === "video" && !reducedMotion && (mountVideoEager || hasPreparedVideo || hasBeenVisible);
+  /* Route data is in flight (see `lib/routeWarmup`): posters stay up, no new clip is requested. */
+  const routeWarmupHold = useSyncExternalStore(subscribeVideoHold, videoHoldSnapshot, videoHoldServerSnapshot);
+  const [videoDelayDone, setVideoDelayDone] = useState(
+    () => videoDelayMs <= 0 || hasLoadedProjectMediaSource(activeAsset.src),
+  );
+  /* Once a clip is on the page it stays: a hold that begins later only keeps new ones waiting. */
+  const [videoStarted, setVideoStarted] = useState(false);
+  const videoAllowed = videoStarted || (!holdVideo && !routeWarmupHold && videoDelayDone);
+  const wantsVideo =
+    media.kind === "video" &&
+    !reducedMotion &&
+    videoAllowed &&
+    (mountVideoEager || hasPreparedVideo || hasBeenVisible);
+  /* Not seen yet: the opening of the file only. Playing it, or this flipping to `auto`, fetches the rest. */
+  const openingOnly = videoPreload === "whenSeen" && !hasBeenVisible;
   /* Hover/scroll previews must cut instantly — they bypass the decoder queue. */
   const bypassVideoQueue = reveal === "instant";
   const [videoSlotGranted, setVideoSlotGranted] = useState(false);
   const releaseVideoSlotRef = useRef<(() => void) | null>(null);
   const isInViewportRef = useRef(isInViewport);
   const showVideo = wantsVideo && (bypassVideoQueue || videoSlotGranted);
+  if (showVideo && !videoStarted) {
+    setVideoStarted(true);
+  }
 
   useEffect(() => {
     isInViewportRef.current = isInViewport;
   }, [isInViewport]);
+
+  useEffect(() => {
+    if (videoDelayDone) {
+      return undefined;
+    }
+
+    const timer = window.setTimeout(() => setVideoDelayDone(true), videoDelayMs);
+    return () => window.clearTimeout(timer);
+  }, [videoDelayDone, videoDelayMs]);
 
   useEffect(() => {
     if (!wantsVideo || bypassVideoQueue) {
@@ -353,6 +407,26 @@ function ProjectMediaInner({
 
     return () => video.pause();
   }, [isInViewport, showVideo]);
+
+  /* A preview the pointer only brushed, or a page just left, kept pulling megabytes down the
+     connection the next page's data has to share. Checked a frame later, because the list ↔ grid switch
+     moves live media into its ghost right after the unmount; those are still on the page and keep
+     playing (the ghost lets go of them when it is removed). */
+  useEffect(() => {
+    if (!showVideo) {
+      return undefined;
+    }
+
+    const video = videoRef.current;
+
+    if (!video) {
+      return undefined;
+    }
+
+    return () => {
+      window.requestAnimationFrame(() => releaseDetachedVideo(video));
+    };
+  }, [showVideo]);
 
   const markVideoReady = useCallback((video: HTMLVideoElement) => {
     if (videoReadyOnceRef.current) {
@@ -447,13 +521,15 @@ function ProjectMediaInner({
                   src={activeAsset.src}
                   muted
                   playsInline
-                  preload="auto"
+                  preload={openingOnly ? "metadata" : "auto"}
                   loop={media.loop !== false}
                   disablePictureInPicture
                   aria-label={videoLabel}
                   onPlaying={(event) => {
                     markVideoReady(event.currentTarget);
                   }}
+                  /* With only the opening fetched, `loadeddata` may not come until the clip is seen. */
+                  onLoadedMetadata={openingOnly ? releaseVideoSlot : undefined}
                   onLoadedData={(event) => {
                     releaseVideoSlot();
                     markVideoReady(event.currentTarget);

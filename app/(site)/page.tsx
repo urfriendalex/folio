@@ -1,5 +1,5 @@
 import { contactContent } from "@/content/contact";
-import { HOME_RECENT_PROJECT_COUNT, projects } from "@/content/projects";
+import { HOME_RECENT_PROJECT_COUNT, projects, projectSummaries } from "@/content/projects";
 import { ContactSectionGooey } from "@/components/sections/Contact/ContactSectionGooey";
 import { HomeHero } from "@/components/sections/Hero/HomeHero";
 import { WorkSection } from "@/components/sections/Work/WorkSection";
@@ -77,7 +77,7 @@ export default function Home() {
       />
       <HeroRevealTimelineProvider>
         <HomeHero />
-        <WorkSection projects={projects.slice(0, HOME_RECENT_PROJECT_COUNT)} />
+        <WorkSection projects={projectSummaries.slice(0, HOME_RECENT_PROJECT_COUNT)} />
       </HeroRevealTimelineProvider>
       <ContactSectionGooey
         content={contactContent}

@@ -22,8 +22,8 @@ import { usePretextLines } from "@/components/motion/shared/usePretextLines";
 import { ExploreCueHost } from "@/components/ui/ExploreCue/ExploreCueHost";
 import { Overlay } from "@/components/ui/Overlay/Overlay";
 import { ProjectFullInfoOverlay } from "@/components/projects/ProjectFullInfoOverlay";
-import type { ProjectEntry } from "@/content/projects/types";
-import { allowNavigatorRoutePrefetch } from "@/lib/allowNavigatorRoutePrefetch";
+import type { ProjectEntry, ProjectSiblingLink } from "@/content/projects/types";
+import { warmRoutes } from "@/lib/routeWarmup";
 import { PROJECT_STILL_IMAGE_SIZES } from "@/lib/projectMedia";
 import { useClientMounted } from "@/lib/useClientMounted";
 import { useNavigationFlightLock } from "@/lib/useNavigationFlightLock";
@@ -138,8 +138,8 @@ function portraitMobileLayoutServerSnapshot() {
 }
 
 type ProjectPageProps = {
-  nextProject: ProjectEntry;
-  previousProject: ProjectEntry;
+  nextProject: ProjectSiblingLink;
+  previousProject: ProjectSiblingLink;
   project: ProjectEntry;
 };
 
@@ -158,14 +158,18 @@ export function ProjectPage({
   const router = useRouter();
   const { guardedPush, isPendingNav } = useNavigationFlightLock(pathname);
 
-  useEffect(() => {
-    if (!allowNavigatorRoutePrefetch()) {
-      return;
-    }
-
-    router.prefetch(`/projects/${previousProject.slug}`);
-    router.prefetch(`/projects/${nextProject.slug}`);
-  }, [nextProject.slug, previousProject.slug, router]);
+  /* Where a visitor goes from here: either neighbour, or back to Work. Asked for before this page's
+     clips start (they wait for it), so none of the three ever queues behind a video download. Coming
+     from the Work index they are already warm and nothing is requested. */
+  useEffect(
+    () =>
+      warmRoutes(router, [
+        `/projects/${previousProject.slug}`,
+        `/projects/${nextProject.slug}`,
+        "/projects",
+      ]),
+    [nextProject.slug, previousProject.slug, router],
+  );
 
   const [overviewActive, setOverviewActive] = useState(false);
   const [overviewVisible, setOverviewVisible] = useState(false);

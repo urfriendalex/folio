@@ -115,7 +115,11 @@ export default async function ProjectRoute({ params }: RouteProps) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLd(creativeWorkSchema, breadcrumbSchema) }}
       />
-      <ProjectPage project={project} previousProject={previous} nextProject={next} />
+      <ProjectPage
+        project={project}
+        previousProject={{ slug: previous.slug, title: previous.title }}
+        nextProject={{ slug: next.slug, title: next.title }}
+      />
       {/* The overview is the single interactive presentation. Keep readable project
           details available only when scripts cannot open it. */}
       <noscript><ProjectCaseStudy project={project} /></noscript>
