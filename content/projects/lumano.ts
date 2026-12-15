@@ -18,11 +18,11 @@ export const lumanoProject: ProjectEntry = {
   shortDescription:
     "A bilingual Shopify store with a ring size calculator and shipping estimates for each size.",
   description:
-    "I designed and built a Shopify store for Lumano, a silversmith working outside Warsaw. I wanted shoppers to see how a piece sits on the body and know which size to order. The Worn lookbook pairs each photograph with the pieces in it. A calculator on the product page turns a finger measurement or the diameter of a favorite ring into a recommended size.",
+    "I designed and built Lumano’s Shopify store for a silversmith working outside Warsaw. A close-up shows the marks left in the silver, but it’s hard to judge the scale of a ring until you see it on a hand. In Worn, each photograph sits alongside links to the pieces in the shot.",
   overview:
-    "I used a black background and a spare grid so you can compare the silhouettes of several pieces at once. On a ring’s product page, close-ups fill the grid. You can study the marks in the metal, check your size and see whether the workshop has it ready or needs time to make it.",
+    "I kept the collection grid black and gave each piece the same amount of space so shoppers can compare silhouettes. On the product page, a ring fills the frame. Alongside the photographs, the size picker shows which sizes are in stock and how long the workshop needs to make the others.",
   roleSummary:
-    "I worked directly with Lumano from the first layouts through launch. I designed the type, grid and motion, then adapted Shopify’s Dawn theme and built the product controls, search and cart interactions for desktop and mobile.",
+    "I set the art direction, typography and motion, then adapted Shopify’s Dawn theme for desktop and mobile. I built the ring size calculator and connected the size picker to Shopify’s inventory data.",
   responsibilities: [
     "Art direction, responsive layouts and interaction design",
     "Reusable sections for campaigns, featured pieces and the brand story",
@@ -37,7 +37,7 @@ export const lumanoProject: ProjectEntry = {
   collaboration: {
     team: "Solo",
     withClient: true,
-    details: "I worked directly with Lumano on the storefront and the controls for updating it.",
+    details: "I worked directly with the maker from the first layouts through launch.",
   },
   stack: {
     platform: ["Shopify"],
@@ -47,16 +47,15 @@ export const lumanoProject: ProjectEntry = {
   },
   features: [
     "Predictive search with product images and collection filters for availability",
-    "A ring calculator that accepts finger circumference or inside diameter in millimeters",
+    "A size guide that converts finger circumference or a ring’s inside diameter into a recommended size",
     "Ready-to-ship sizes and production times for made-to-order pieces",
-    "A pendant selector that lists compatible chains by length, thickness and price when stocked",
+    "Optional chains for pendants, with length, thickness and price shown for each available chain",
     "A cart drawer that keeps the selected size and price in view",
   ],
   impact: {
     summary:
-      "A shopper can go from a measurement to a specific piece without leaving the product page. On the Fragmento ring, for example, a 53 mm circumference points to size 13. Selecting that size shows when it can ship.",
+      "On the Fragmento page, entering a finger circumference of 53 mm brings up a button to select size 13. The shipping estimate updates with the selection, and the cart confirms the size before checkout.",
     highlights: [
-      "Shoppers can compare the wait for different sizes before ordering.",
       "Lumano can change the homepage film, featured products and editorial copy in Shopify’s theme editor.",
     ],
   },
