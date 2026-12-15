@@ -13,13 +13,13 @@ export const focaLocaProject: ProjectEntry = {
   role: "Web Designer & Shopify Developer",
   technologies: ["Shopify", "Liquid", "JavaScript", "CSS"],
   shortDescription:
-    "A mobile-first menu, lunch pickup and catering orders for Foca Loca in Brussels.",
+    "A Shopify storefront for lunch pickup and office catering in Brussels.",
   description:
     "Foca Loca serves focaccia on Rue Royale in Brussels. I designed and built a Shopify storefront where customers can pick up a sandwich today or arrange lunch for the whole office next week.",
   overview:
-    "On desktop, a film plays across three panels, moving from the food to the paper bag it leaves in. On a phone, a single portrait film puts the menu and ordering buttons within reach. The green menu board lets visitors scan ingredients and prices before deciding how to order. The About page slows down for photographs of the room and the people behind the counter.",
+    "The desktop homepage splits the film across three panels. On a phone, the film fills one portrait frame, with the menu and order buttons just below the wordmark. I kept the green menu board simple so someone in the lunch queue can scan fillings and prices at a glance.",
   roleSummary:
-    "I adapted Shopify’s Savor theme to Foca Loca’s identity and built the ordering logic around the kitchen’s schedule. I kept Shopify’s cart and checkout, carrying the selected date, time and order notes through to the team.",
+    "I customised Shopify’s Savor theme around the kitchen’s two schedules. Someone ordering lunch can take the earliest pickup slot. A catering order needs more notice. I built those rules into the cart and kept Shopify’s native checkout.",
   responsibilities: [
     "Designed responsive layouts for the storefront, menu and editorial pages",
     "Built editable Liquid sections and product settings for the shop team",
@@ -35,26 +35,26 @@ export const focaLocaProject: ProjectEntry = {
     team: "Design and development",
     withClient: true,
     details:
-      "Worked with the Foca Loca team to translate their menu, catering services and room capacities into choices customers could make online.",
+      "The Foca Loca team explained how they handle group bookings. I used their room layouts and guest limits to design the enquiry form.",
   },
   stack: {
     platform: ["Shopify Online Store 2.0"],
     frontend: ["Liquid", "JavaScript", "CSS"],
     notes:
-      "Theme settings hold opening hours and exceptions. Product data drives menu categories and availability, so staff can make daily changes in Shopify.",
+      "Staff edit opening hours and holiday closures in Shopify. Liquid renders the available options, and JavaScript updates the times when a customer changes the date.",
   },
   features: [
-    "Click & Collect dates and times that account for closures and changes to opening hours",
-    "Daily sold-out labels tied to inventory",
+    "Earliest available pickup or a later time chosen by the customer",
+    "Menu prices, allergen details and daily availability",
     "Catering orders with an optional setup fee calculated from the number of focaccias",
-    "An event planner that adjusts the guest limit for seated and standing gatherings",
+    "A guest slider that stops at 36 for a seated meal and 60 for a standing reception",
   ],
   impact: {
     summary:
-      "The shop can mark a sandwich sold out for the day while keeping it available for future orders.",
+      "When one sandwich sells out, Shopify closes today’s pickup slots for orders containing it. Customers can still order it for the next service.",
     highlights: [
-      "Customers can plan an office lunch around a specific date and time.",
-      "Event hosts can check how many people the room fits before sending an enquiry.",
+      "The kitchen sees the requested date and time on the order and in the notification email.",
+      "Changing the size of a catering order also updates the setup price in the cart.",
     ],
   },
   tags: ["Shopify", "Liquid", "Restaurant", "Click & Collect", "Catering", "Ecommerce"],
