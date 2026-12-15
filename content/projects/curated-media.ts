@@ -90,8 +90,8 @@ export const curatedProjectMedia = {
         "alt": "Opening VOID from the mobile grid and scrolling through the editorial portraits",
         "loop": true,
         "desktop": {
-          "src": "/projects/aryna-ostapenko/mobile-void-v2.mp4",
-          "poster": "/projects/aryna-ostapenko/mobile-void-poster-v2.png",
+          "src": "/projects/aryna-ostapenko/mobile-void-v3.mp4",
+          "poster": "/projects/aryna-ostapenko/mobile-void-poster-v3.png",
           "width": 780,
           "height": 1680
         }
