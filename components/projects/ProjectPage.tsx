@@ -483,7 +483,9 @@ export function ProjectPage({
     }
   };
 
-  const handleToolbarFocus = () => {
+  const handleToolbarFocus = (event: ReactFocusEvent<HTMLDivElement>) => {
+    // Touch focuses the toggle before click. Let the click handle expansion once.
+    if (!event.target.matches(":focus-visible")) return;
     setToolbarHovered(true);
   };
 

@@ -17,6 +17,7 @@ import { dianaMilkanovaProject } from "./diana-milkanova";
 import { fullCourseStudioProject } from "./full-course-studio";
 import { kinoprobyProject } from "./kinoproby";
 import { linaTsapovaProject } from "./lina-tsapova";
+import { lizaKarasiovaProject } from "./liza-karasiova";
 import { lumanoProject } from "./lumano";
 import { monNomBakeryProject } from "./mon-nom-bakery";
 import { ohgotmiProject } from "./ohgotmi";
@@ -32,6 +33,7 @@ const projectEntries = [
   lumanoProject,
   monNomBakeryProject,
   linaTsapovaProject,
+  lizaKarasiovaProject,
   axirosAxfAxessProject,
   dianaMilkanovaProject,
   kinoprobyProject,
