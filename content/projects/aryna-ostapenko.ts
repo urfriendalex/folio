@@ -5,7 +5,7 @@ export const arynaOstapenkoProject: ProjectEntry = {
   slug: "aryna-ostapenko",
   orderIndex: 13,
   title: "ARYNA OSTAPENKO",
-  cardDescriptor: "CREATIVE DIRECTOR",
+  cardDescriptor: "CREATIVE PORTFOLIO",
   categories: ["portfolio"],
   descriptor: "A creative director’s portfolio with nine WebGL carousel layouts",
   year: "2026",
@@ -13,18 +13,18 @@ export const arynaOstapenkoProject: ProjectEntry = {
   role: "Creative Developer",
   technologies: ["SvelteKit", "TypeScript", "WebGL", "OGL"],
   shortDescription:
-    "Browse Aryna Ostapenko’s films and photography as a slide show, a grid or a type-led index.",
+    "Explore Aryna Ostapenko’s films and photography in a grid, an index or a WebGL carousel with nine layouts.",
   description:
-    "Aryna Ostapenko is a creative director, DJ and visual artist working between Warsaw and Paris. I built a portfolio where a music video can play alongside a still life, and a visitor who remembers only a project’s name can jump straight to the index.",
+    "Aryna Ostapenko is a creative director, DJ and visual artist working between Warsaw and Paris. Her portfolio opens on a portrait from Calendar 2026. Scroll once and the 9ine campaign film comes into view, already playing.",
   overview:
-    "The site opens on Calendar 2026, with the next few covers angled towards it. Open the controls below the image and the same covers can wind into a spiral or stack like prints. The selected work stays in the centre. In the grid, a click lifts a cover out of its row. A short sequence from the shoot passes through that frame before it settles into the project page.",
+    "Open VOID from the grid and its cover lifts out of the row. A sequence of portraits slides through the frame before it settles into place as the first image on the project page. Close the project and the sequence plays in reverse.",
   roleSummary:
-    "I built the SvelteKit site and wrote the carousel in TypeScript and WebGL. I mapped each layout around the same centre point so a visitor can change the arrangement without losing their place. I also built the transitions between views and tuned film playback on iPhone.",
+    "I built the site in SvelteKit and wrote a single WebGL renderer for all nine layouts. I used the selected image as the centre of each arrangement. When you switch from Stack to Spiral, the Miista photograph stays put as the other covers unwind around it.",
   responsibilities: [
-    "Built nine layouts with a shared WebGL renderer and controls for drag, wheel and keyboard input",
-    "Choreographed the movement of covers between the grid, index and project pages",
-    "Encoded the current view, filter and selected slide in shareable links",
-    "Built a file-based publishing workflow for photographs, film previews and full-length video",
+    "Tuned drag, wheel and keyboard controls so the carousel settles on a cover",
+    "Animated the covers as they move between the grid and the index",
+    "Fixed an iPhone playback issue that left film previews stuck on their posters",
+    "Generated responsive images and short film previews from the original files",
   ],
   client: {
     name: "Aryna Ostapenko",
@@ -32,28 +32,28 @@ export const arynaOstapenkoProject: ProjectEntry = {
     industry: "Fashion, music and film",
   },
   collaboration: {
-    team: "Creative development with Aryna Ostapenko",
+    team: "Aryna Ostapenko and Alexander Yansons",
     withClient: true,
-    details: "Aryna curated the projects and their running order. I built the interface and the tools for updating the collection.",
+    details: "Aryna selected and sequenced the work. I built the interface and its motion.",
   },
   stack: {
     platform: ["SvelteKit", "Svelte 5"],
     frontend: ["TypeScript", "WebGL", "OGL", "View Transitions API", "Web Animations API"],
     notes:
-      "The site prerenders each project from its own folder. The carousel draws photographs and playing films on a single canvas. HTML links keep the covers accessible by keyboard and take over if WebGL is unavailable.",
+      "Photographs and film previews share one canvas. Each cover also has an HTML link for keyboard navigation and browsers without WebGL.",
   },
   features: [
-    "Adjustable grid density, sortable index and live previews on hover",
-    "Light and dark themes with three slide caption styles",
-    "Reduced motion support and responsive image sizes",
-    "Muted film previews with AV1 or H.264 playback according to device support",
+    "Adjustable grid columns and a sortable index with hover previews",
+    "Three caption styles, including large titles that invert the colours beneath them",
+    "Light and dark themes with support for reduced motion",
+    "AV1 or H.264 film previews selected for the device",
   ],
   impact: {
     summary:
-      "Aryna can send a collaborator directly to a particular cover in a chosen layout, or share a filtered selection of work.",
+      "A single link can take a collaborator straight to VOID in the spiral layout, with large titles and a dark background.",
     highlights: [
-      "Closing a project returns visitors to the cover they opened",
-      "New projects and changes to the running order require no changes to the interface code",
+      "Visitors can also share a filtered selection of projects",
+      "Aryna can add or reorder projects by editing the collection files",
     ],
   },
   tags: ["Creative Development", "Portfolio", "WebGL", "SvelteKit", "Motion"],
