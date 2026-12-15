@@ -4,6 +4,120 @@ type ProjectCuratedMedia = Pick<ProjectEntry, "thumbnail" | "media">;
 
 /** Checked-in captures that are edited directly and must not be overwritten by the media generator. */
 export const curatedProjectMedia = {
+  "liza-karasiova": {
+    "thumbnail": {
+      "desktop": {
+        "poster": "/projects/liza-karasiova/thumbnail-v1.png",
+        "video": "/projects/liza-karasiova/thumbnail-v1.mp4",
+        "width": 1956,
+        "height": 1048
+      }
+    },
+    "media": [
+      {
+        "kind": "video",
+        "alt": "Liza’s signature appears above the work index before the page scrolls to a Warsaw postcard",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/liza-karasiova/homepage-v4.mp4",
+          "poster": "/projects/liza-karasiova/homepage-poster-v4.png",
+          "width": 1956,
+          "height": 1048
+        }
+      },
+      {
+        "kind": "video",
+        "alt": "The pointer leaves stamps and fans out a row of portraits on About",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/liza-karasiova/about-cursor-v2.mp4",
+          "poster": "/projects/liza-karasiova/about-cursor-poster-v2.png",
+          "width": 1956,
+          "height": 1048
+        }
+      },
+      {
+        "kind": "image",
+        "alt": "The open portrait strip across Liza’s desktop biography",
+        "desktop": {
+          "src": "/projects/liza-karasiova/still-desktop-about.png",
+          "width": 1956,
+          "height": 1048
+        }
+      },
+      {
+        "kind": "video",
+        "alt": "The pointer lights up dots around the contact links",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/liza-karasiova/contact-cursor-v2.mp4",
+          "poster": "/projects/liza-karasiova/contact-cursor-poster-v2.png",
+          "width": 1956,
+          "height": 1048
+        }
+      },
+      {
+        "kind": "video",
+        "alt": "The mobile introduction scrolls into a stacked index of styling work",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/liza-karasiova/mobile-home-v2.mp4",
+          "poster": "/projects/liza-karasiova/mobile-home-poster-v2.png",
+          "width": 780,
+          "height": 1680
+        }
+      },
+      {
+        "kind": "video",
+        "alt": "Portraits cycle over pink lettering on the mobile About page",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/liza-karasiova/mobile-about-v1.mp4",
+          "poster": "/projects/liza-karasiova/mobile-about-poster-v1.png",
+          "width": 780,
+          "height": 1680
+        }
+      },
+      {
+        "kind": "video",
+        "alt": "The mobile campaign archive switches from an editorial sequence to a two-column grid",
+        "loop": true,
+        "desktop": {
+          "src": "/projects/liza-karasiova/mobile-campaign-grid-v1.mp4",
+          "poster": "/projects/liza-karasiova/mobile-campaign-grid-poster-v1.png",
+          "width": 780,
+          "height": 1680
+        }
+      },
+      {
+        "kind": "image",
+        "alt": "Campaign photographs arranged in two columns on a phone",
+        "desktop": {
+          "src": "/projects/liza-karasiova/still-mobile-campaign-grid.png",
+          "width": 780,
+          "height": 1680
+        }
+      },
+      {
+        "kind": "image",
+        "alt": "Portrait and handwritten message on the mobile Warsaw postcard",
+        "desktop": {
+          "src": "/projects/liza-karasiova/still-mobile-postcard.png",
+          "width": 780,
+          "height": 1680
+        }
+      },
+      {
+        "kind": "image",
+        "alt": "A pink Warsaw postcard with lipstick marks across Liza’s portrait",
+        "desktop": {
+          "src": "/projects/liza-karasiova/still-desktop-postcard.png",
+          "width": 1956,
+          "height": 1048
+        }
+      }
+    ]
+  },
   "y2k-warsaw": {
     "thumbnail": {
       "desktop": {
