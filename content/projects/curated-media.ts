@@ -4,6 +4,111 @@ type ProjectCuratedMedia = Pick<ProjectEntry, "thumbnail" | "media">;
 
 /** Checked-in captures that are edited directly and must not be overwritten by the media generator. */
 export const curatedProjectMedia = {
+  "foca-loca": {
+    thumbnail: {
+      desktop: {
+        poster: "/projects/foca-loca/thumbnail-v8.png",
+        video: "/projects/foca-loca/thumbnail-v8.mp4",
+        width: 1956,
+        height: 1048,
+      },
+    },
+    media: [
+      {
+        kind: "video",
+        loop: true,
+        alt: "Foca Loca homepage from the hero film through the location and footer",
+        desktop: {
+          src: "/projects/foca-loca/media-01-v8.mp4",
+          poster: "/projects/foca-loca/media-01-poster-v8.png",
+          width: 1956,
+          height: 1048,
+        },
+      },
+      {
+        kind: "video",
+        loop: true,
+        alt: "Foca Loca About page opening and bakery story",
+        desktop: {
+          src: "/projects/foca-loca/media-02-v8.mp4",
+          poster: "/projects/foca-loca/media-02-poster-v8.png",
+          width: 1956,
+          height: 1048,
+        },
+      },
+      {
+        kind: "video",
+        loop: true,
+        alt: "Foca Loca Contact page with shop details and enquiry options",
+        desktop: {
+          src: "/projects/foca-loca/media-03-v7.mp4",
+          poster: "/projects/foca-loca/media-03-poster-v7.png",
+          width: 1956,
+          height: 1048,
+        },
+      },
+      {
+        kind: "video",
+        loop: true,
+        alt: "Foca Loca mobile homepage film and the choice between pickup and team orders",
+        desktop: {
+          src: "/projects/foca-loca/mobile-01-hero-order-v8.mp4",
+          poster: "/projects/foca-loca/mobile-01-hero-order-poster-v8.png",
+          width: 780,
+          height: 1680,
+        },
+      },
+      {
+        kind: "video",
+        loop: true,
+        alt: "Mobile menu board with focaccia fillings, prices and extras",
+        desktop: {
+          src: "/projects/foca-loca/mobile-02-menu-v8.mp4",
+          poster: "/projects/foca-loca/mobile-02-menu-poster-v8.png",
+          width: 780,
+          height: 1680,
+        },
+      },
+      {
+        kind: "video",
+        loop: true,
+        alt: "Mobile About page from the shop interior to the founders’ story",
+        desktop: {
+          src: "/projects/foca-loca/mobile-03-about-v8.mp4",
+          poster: "/projects/foca-loca/mobile-03-about-poster-v8.png",
+          width: 780,
+          height: 1680,
+        },
+      },
+      {
+        kind: "image",
+        alt: "About us title over the warmly lit Rue Royale dining room",
+        desktop: {
+          src: "/projects/foca-loca/still-desktop-about-v6.png",
+          width: 1956,
+          height: 1048,
+        },
+      },
+      {
+        kind: "image",
+        alt: "Foca Loca takeaway bag beneath the mobile wordmark",
+        desktop: {
+          src: "/projects/foca-loca/still-mobile-packaging-v6.png",
+          width: 780,
+          height: 1680,
+        },
+      },
+      {
+        kind: "image",
+        alt: "Olive branch above the first dishes on the green mobile menu",
+        desktop: {
+          src: "/projects/foca-loca/still-mobile-menu-v6.png",
+          width: 780,
+          height: 1680,
+        },
+      },
+    ],
+  },
   "aryna-ostapenko": {
     "thumbnail": {
       "desktop": {

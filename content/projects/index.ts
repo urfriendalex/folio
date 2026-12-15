@@ -14,6 +14,7 @@ export {
 import { arynaOstapenkoProject } from "./aryna-ostapenko";
 import { axirosAxfAxessProject } from "./axiros-axf-axess";
 import { dianaMilkanovaProject } from "./diana-milkanova";
+import { focaLocaProject } from "./foca-loca";
 import { fullCourseStudioProject } from "./full-course-studio";
 import { kinoprobyProject } from "./kinoproby";
 import { linaTsapovaProject } from "./lina-tsapova";
@@ -41,6 +42,7 @@ const projectEntries = [
   pastelMuseProject,
   portfolioV1YansonsProject,
   studioIskraProject,
+  focaLocaProject,
   arynaOstapenkoProject,
 ];
 
