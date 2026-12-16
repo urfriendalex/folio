@@ -3,7 +3,7 @@ import type { ProjectEntry } from "./types";
 
 export const focaLocaProject: ProjectEntry = {
   slug: "foca-loca",
-  orderIndex: 12,
+  orderIndex: 13,
   title: "FOCA LOCA",
   cardDescriptor: "WEBSITE + ONLINE ORDERING",
   categories: ["gastro", "ecommerce"],

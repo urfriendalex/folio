@@ -535,18 +535,23 @@
 }
 
 /* Phone list entrance: no W (it cannot be read at that width), but each row's rule arrives in the
-   site's pixel language. It is plotted left to right as a dotted line in hard steps, then inked solid
-   from the left while the row's text lands. Both parts finish inside `--index-rule-ms`, which is what
-   VIEW_ENTER_DONE_MS waits for; after that the plain solid rule takes over. */
+   site's pixel language, as two separate beats. First it is plotted left to right as a dotted line in
+   hard steps. Only once the dots are all down does a solid layer ink over them from the left. The two
+   must not overlap, or the dots read as a flicker instead of a drawn line. Plot + ink take longer than
+   the desktop rule (`--index-rule-ms`): keep the sum in sync with VIEW_INDEX_MOBILE_RULE_MS in
+   ProjectsIndex.tsx, which holds `data-entered` back until the last row is solid. */
 @media (prefers-reduced-motion: no-preference) {
   .table[data-mobile-list="true"] .row::before {
-    --rule-plot-ms: 380ms;
-    --rule-ink-lag: 200ms;
+    --rule-plot-ms: 560ms;
+    --rule-ink-ms: 440ms;
+    /* Ink starts a touch before the last dots land; its curve idles first, so the eye gets a beat of
+       fully dotted line. */
+    --rule-ink-lag: 520ms;
     --rule-row-delay: calc(var(--index-rule-delay) + var(--item-index, 0) * var(--index-stagger));
 
     animation:
-      indexRule var(--rule-plot-ms) steps(14, end) both,
-      indexRuleInk calc(var(--index-rule-ms) - var(--rule-ink-lag)) var(--ease-draw) both;
+      indexRule var(--rule-plot-ms) steps(18, end) both,
+      indexRuleInk var(--rule-ink-ms) var(--ease-draw) both;
     animation-delay:
       var(--rule-row-delay),
       calc(var(--rule-row-delay) + var(--rule-ink-lag));

@@ -282,9 +282,10 @@ export function Footer() {
 
   /** Mobile always uses the editorial “minimal” layout; no toolbar chrome. */
   const minimalFooter = isMobileViewport || footerMode === "minimal";
-  /* Rule draws once it is well above the bottom edge (not as a sliver at the fold). Cover only mounts in minimal mode, so re-observe on switch. */
+  /* Rule draws just above the fold, before the first row of content scrolls in: any later and the visitor
+     scrolls into a blank block first. Cover only mounts in minimal mode, so re-observe on switch. */
   const footerLineVisible = useRevealOnView(minimalFooterCoverRef, {
-    rootMargin: "0px 0px -18% 0px",
+    rootMargin: "0px 0px -6% 0px",
     threshold: 0,
     observerDisabled: !minimalFooter,
   });

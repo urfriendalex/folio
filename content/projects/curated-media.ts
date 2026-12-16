@@ -112,8 +112,8 @@ export const curatedProjectMedia = {
   "aryna-ostapenko": {
     "thumbnail": {
       "desktop": {
-        "video": "/projects/aryna-ostapenko/thumbnail-v1.mp4",
-        "poster": "/projects/aryna-ostapenko/thumbnail-v1.png",
+        "video": "/projects/aryna-ostapenko/desktop-styles-v1.mp4",
+        "poster": "/projects/aryna-ostapenko/desktop-styles-poster-v1.png",
         "width": 1956,
         "height": 1048
       }

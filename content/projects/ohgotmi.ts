@@ -3,7 +3,7 @@ import { generatedProjectMedia } from "./generated-media";
 
 export const ohgotmiProject: ProjectEntry = {
   slug: "ohgotmi",
-  orderIndex: 1,
+  orderIndex: 6,
   title: "OHGOTMI",
   cardDescriptor: "FILM PORTFOLIO",
   categories: ["portfolio"],

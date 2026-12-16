@@ -3,7 +3,7 @@ import type { ProjectEntry } from "./types";
 
 export const arynaOstapenkoProject: ProjectEntry = {
   slug: "aryna-ostapenko",
-  orderIndex: 13,
+  orderIndex: 1,
   title: "ARYNA OSTAPENKO",
   cardDescriptor: "CREATIVE PORTFOLIO",
   categories: ["portfolio"],

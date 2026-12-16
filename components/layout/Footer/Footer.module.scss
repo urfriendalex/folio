@@ -1281,7 +1281,7 @@
     opacity var(--duration-reveal-fade) ease,
     transform var(--duration-reveal-move) var(--ease-reveal);
   transition-delay: calc(
-    var(--duration-draw-long) * 0.12 + (var(--footer-col, 0) + var(--footer-row, 0)) * var(--stagger)
+    var(--duration-draw-long) * 0.06 + (var(--footer-col, 0) + var(--footer-row, 0)) * var(--stagger)
   );
 }
 
