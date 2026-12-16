@@ -42,6 +42,7 @@ import {
   warmRoutes,
 } from "@/lib/routeWarmup";
 import { getLenis, scrollToTop } from "@/lib/smoothScroll";
+import { isReturningToWork } from "@/lib/workReturn";
 import styles from "./ProjectsIndex.module.scss";
 
 type GridView = "stack" | "wide" | "regular";
@@ -378,6 +379,8 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
   const [leaving, setLeaving] = useState(false);
   const [pendingView, setPendingView] = useState<IndexView | null>(null);
   const [entered, setEntered] = useState(false);
+  /** Back from a project: the light row-by-row entrance instead of the W (desktop) or dashed rules (phone). */
+  const [returning] = useState(isReturningToWork);
   const [wTiming, setWTiming] = useState<WTiming>(VIEW_W_DEFAULT);
   /** How many rows the W is drawn over: the ones on screen when the list is longer than that. */
   const [wRows, setWRows] = useState(Number.POSITIVE_INFINITY);
@@ -514,7 +517,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
   /* While the W is crossing the desktop list the rows are still covered: hold the hover highlight and
      the follow preview back. The pointer is tracked meanwhile, so both pick up where the cursor is the
      moment the entrance ends. */
-  const listEntrancePlaying = isList && !isMobile && !reducedMotion && !entered;
+  const listEntrancePlaying = isList && !isMobile && !reducedMotion && !returning && !entered;
   const listHovering = desktopHovering && !listEntrancePlaying;
   const showFollowPreview = isList && !isMobile && listHovering;
   const showDockedPreview = isList && isMobile;
@@ -1814,7 +1817,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
       () => {
         setEntered(true);
       },
-      view !== "list"
+      view !== "list" || returning
         ? VIEW_ENTER_DONE_MS
         : isMobile
           ? VIEW_ENTER_DONE_MOBILE_LIST_MS
@@ -1822,7 +1825,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
     );
 
     return () => window.clearTimeout(id);
-  }, [enterReady, isMobile, view, layoutEpoch, leaving, reducedMotion, wTiming]);
+  }, [enterReady, isMobile, view, layoutEpoch, leaving, reducedMotion, returning, wTiming]);
 
   /* Size the W for the rows it is about to cross, before the entrance paints: its speed and size from
      the row width, its height from how many rows fit on screen. A letter spread over a list taller
@@ -2212,6 +2215,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
       data-crossfade={layoutEpoch > 0 ? "true" : undefined}
       data-entered={entered ? "true" : undefined}
       data-enter-ready={enterReady ? "true" : undefined}
+      data-returning={returning ? "true" : undefined}
       data-filter-motion={filterMotion ? "true" : undefined}
       data-view-morph={viewMorph ? "true" : undefined}
       data-list-layout={isList ? "true" : undefined}
