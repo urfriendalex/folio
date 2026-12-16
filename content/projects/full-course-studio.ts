@@ -3,7 +3,7 @@ import { generatedProjectMedia } from "./generated-media";
 
 export const fullCourseStudioProject: ProjectEntry = {
   slug: "full-course-studio",
-  orderIndex: 5,
+  orderIndex: 2,
   title: "FULL COURSE STUDIO",
   cardDescriptor: "STUDIO SITE",
   categories: ["gastro"],
