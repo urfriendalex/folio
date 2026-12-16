@@ -43,7 +43,9 @@ export function projectFilterLabel(id: ProjectFilterId) {
   return PROJECT_FILTERS.find((filter) => filter.id === id)?.label ?? "All";
 }
 
-export function filterProjectsByType(projects: ProjectEntry[], filter: ProjectFilterId) {
+type Categorized = Pick<ProjectEntry, "categories">;
+
+export function filterProjectsByType<T extends Categorized>(projects: T[], filter: ProjectFilterId) {
   if (filter === "all") {
     return projects;
   }
@@ -51,7 +53,7 @@ export function filterProjectsByType(projects: ProjectEntry[], filter: ProjectFi
   return projects.filter((project) => project.categories.includes(filter));
 }
 
-export function projectFilterCounts(projects: ProjectEntry[]) {
+export function projectFilterCounts(projects: Categorized[]) {
   const counts = {
     all: projects.length,
     ecommerce: 0,

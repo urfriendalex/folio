@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ProjectsIndex } from "@/components/projects/ProjectsIndex/ProjectsIndex";
-import { projects } from "@/content/projects";
+import { projects, projectSummaries } from "@/content/projects";
 import { clampMetaDescription, SITE_NAME, SITE_OG_IMAGE } from "@/lib/metadata";
 import { PAGE_LAST_MODIFIED, SITE_URL } from "@/lib/site";
 import { breadcrumbEntity, jsonLd, PERSON_ID, WEBSITE_ID } from "@/lib/structuredData";
@@ -66,7 +66,7 @@ export default function ProjectsIndexRoute() {
           __html: jsonLd(collectionSchema, breadcrumbEntity([{ name: "Work", path: "/projects" }])),
         }}
       />
-      <ProjectsIndex projects={projects} />
+      <ProjectsIndex projects={projectSummaries} />
     </>
   );
 }

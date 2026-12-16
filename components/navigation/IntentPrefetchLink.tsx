@@ -12,7 +12,7 @@ import {
   type PointerEvent,
   type TouchEvent,
 } from "react";
-import { allowNavigatorRoutePrefetch } from "@/lib/allowNavigatorRoutePrefetch";
+import { prefetchRoute } from "@/lib/routeWarmup";
 import { pathnameFromHref, useNavigationFlightLock, usePendingRoute } from "@/lib/useNavigationFlightLock";
 
 type LinkComponentProps = ComponentProps<typeof Link>;
@@ -29,7 +29,6 @@ type IntentPrefetchLinkProps = Omit<
   prefetchDelayMs?: number;
 };
 
-const prefetchedHrefs = new Set<string>();
 const DEFAULT_PREFETCH_DELAY_MS = 80;
 
 function prefetchHrefFromProp(href: LinkComponentProps["href"]) {
@@ -97,12 +96,11 @@ export function IntentPrefetchLink({
   }, []);
 
   const prefetch = useCallback(() => {
-    if (!prefetchHref || prefetchedHrefs.has(prefetchHref) || !allowNavigatorRoutePrefetch()) {
+    if (!prefetchHref) {
       return;
     }
 
-    prefetchedHrefs.add(prefetchHref);
-    router.prefetch(prefetchHref);
+    prefetchRoute(router, prefetchHref);
   }, [prefetchHref, router]);
 
   const schedulePrefetch = useCallback(() => {

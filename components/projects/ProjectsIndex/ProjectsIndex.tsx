@@ -15,7 +15,8 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { ProjectMedia } from "@/components/media/ProjectMedia/ProjectMedia";
+import { useRouter } from "next/navigation";
+import { ProjectMedia, releaseDetachedVideo } from "@/components/media/ProjectMedia/ProjectMedia";
 import { IntentPrefetchLink } from "@/components/navigation/IntentPrefetchLink";
 import { ProjectCard } from "@/components/ui/ProjectCard/ProjectCard";
 import {
@@ -26,7 +27,7 @@ import {
   projectFilterLabel,
   type ProjectFilterId,
 } from "@/content/projects/categories";
-import type { ProjectEntry, ProjectMediaSlot } from "@/content/projects/types";
+import type { ProjectMediaSlot, ProjectSummary } from "@/content/projects/types";
 import { gsap, registerGsapScrollTrigger, scheduleScrollTriggerRefresh, ScrollTrigger } from "@/lib/gsapScroll";
 import { onBodyScrollLock, isBodyScrollLocked } from "@/lib/scrollLock";
 import { coerceProjectIndexView, readProjectLayout, writeProjectLayout } from "@/lib/projectLayout";
@@ -34,6 +35,12 @@ import { useClientMounted } from "@/lib/useClientMounted";
 import { usePreloaderComplete } from "@/lib/preloaderComplete";
 import { PROJECT_INDEX_PREVIEW_IMAGE_SIZES, thumbnailToMediaSlot } from "@/lib/projectMedia";
 import { resolveEase } from "@/lib/motion";
+import {
+  subscribeVideoHold,
+  videoHoldServerSnapshot,
+  videoHoldSnapshot,
+  warmRoutes,
+} from "@/lib/routeWarmup";
 import { getLenis, scrollToTop } from "@/lib/smoothScroll";
 import styles from "./ProjectsIndex.module.scss";
 
@@ -107,6 +114,9 @@ const PREVIEW_CURSOR_OFFSET = 36;
 const PREVIEW_VIEWPORT_PAD = 12;
 const PREVIEW_LERP = 0.2;
 const PREVIEW_CROSSFADE_MS = 280;
+/* The preview's poster cuts in at once; its clip is asked for only when the pointer (or the paged
+   list on a phone) rests on a project this long. Sweeping the list no longer starts a download per row. */
+const PREVIEW_VIDEO_DWELL_MS = 120;
 const VIEW_LEAVE_MS = 140;
 const VIEW_ENTER_STAGGER_CAP = 8;
 /* Filter switch: on the list, leavers slide up as the rows beneath close the gap (the reverse of
@@ -192,6 +202,12 @@ function settleGhostMedia(source: HTMLElement, ghost: HTMLElement) {
       // A cross-origin frame can't be read back; an empty canvas still beats a reloading video.
     }
   });
+}
+
+/** Takes a ghost off the page and stops the clips it adopted from still downloading. */
+function removeViewGhost(ghost: HTMLElement) {
+  ghost.remove();
+  ghost.querySelectorAll("video").forEach(releaseDetachedVideo);
 }
 
 /** A frozen copy of the outgoing view, parked on top of the page and under the traveling names. */
@@ -295,7 +311,7 @@ function mobileSnapshot() {
   return window.matchMedia(MOBILE_MQ).matches;
 }
 
-function previewSlot(project: ProjectEntry, stillOnly: boolean): ProjectMediaSlot {
+function previewSlot(project: ProjectSummary, stillOnly: boolean): ProjectMediaSlot {
   const slot = thumbnailToMediaSlot(project.thumbnail);
   if (!stillOnly || slot.kind === "image") {
     return slot;
@@ -347,7 +363,7 @@ function writeFilterToUrl(filter: ProjectFilterId) {
 }
 
 type ProjectsIndexProps = {
-  projects: ProjectEntry[];
+  projects: ProjectSummary[];
 };
 
 export function ProjectsIndex({ projects }: ProjectsIndexProps) {
@@ -432,6 +448,8 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
   const isMobile = useSyncExternalStore(subscribeMobile, mobileSnapshot, reducedMotionServerSnapshot);
   const hasMounted = useClientMounted();
   const preloaderComplete = usePreloaderComplete();
+  const router = useRouter();
+  const routeWarmupHold = useSyncExternalStore(subscribeVideoHold, videoHoldSnapshot, videoHoldServerSnapshot);
   /* The CSS entrance waits for hydration and the preloader: on a hard load it used to run under the
      preloader and, on mobile, restart when the layout settled after hydration (text flashing in,
      snapping away, then replaying). Client navigations are ready on the first render. */
@@ -446,8 +464,18 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
     };
   }, []);
 
+  /* Every project's route data, asked for before any clip: a dozen small requests (together about
+     what one thumbnail clip weighs), after which opening a project needs no network at all. Clips wait
+     for it (`routeWarmup`), because a route request sent while one downloads queues behind it. This
+     page is in the set too: a hard-loaded page is not in the router's cache, and the way back from a
+     project should be as instant as the way in. */
+  useEffect(
+    () => warmRoutes(router, [...projects.map((project) => `/projects/${project.slug}`), "/projects"]),
+    [projects, router],
+  );
+
   useEffect(() => {
-    if (!hasMounted || reducedMotion) {
+    if (!hasMounted || reducedMotion || routeWarmupHold || videoHoldSnapshot()) {
       return;
     }
 
@@ -472,7 +500,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
         video.load();
       });
     };
-  }, [hasMounted, reducedMotion, visibleProjects, visibleSlugs]);
+  }, [hasMounted, reducedMotion, routeWarmupHold, visibleProjects, visibleSlugs]);
 
   const viewOptions: ViewOption[] = [...desktopGridOptions, LIST_OPTION];
   const isList = view === "list";
@@ -490,7 +518,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
   const activeProject =
     visibleProjects.find((project) => project.slug === activeSlug) ?? visibleProjects[0];
   const activeMedia = activeProject ? previewSlot(activeProject, reducedMotion) : null;
-  const [previewPrevious, setPreviewPrevious] = useState<ProjectEntry | null>(null);
+  const [previewPrevious, setPreviewPrevious] = useState<ProjectSummary | null>(null);
   const previewSlugRef = useRef(activeProject?.slug ?? "");
   const previousMedia = previewPrevious ? previewSlot(previewPrevious, reducedMotion) : null;
 
@@ -1405,7 +1433,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
     }
 
     flight.tween.kill();
-    flight.ghosts.forEach((node) => node.remove());
+    flight.ghosts.forEach(removeViewGhost);
     flight.travelers.forEach((node) => node.remove());
     gsap.set(flight.touched, { clearProps: "transform,opacity,visibility" });
     viewFlightRef.current = null;
@@ -1420,7 +1448,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
       }
 
       flight.tween.kill();
-      flight.ghosts.forEach((node) => node.remove());
+      flight.ghosts.forEach(removeViewGhost);
       flight.travelers.forEach((node) => node.remove());
       viewFlightRef.current = null;
     };
@@ -1501,7 +1529,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
 
     const incoming = (next === "list" ? tableRef.current : gridRef.current);
     if (!incoming) {
-      ghosts.forEach((ghost) => ghost.remove());
+      ghosts.forEach(removeViewGhost);
       setViewMorph(false);
       return true;
     }
@@ -1541,7 +1569,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
     const timeline = gsap.timeline({
       onComplete: () => {
         travelers.forEach((node) => node.remove());
-        ghosts.forEach((node) => node.remove());
+        ghosts.forEach(removeViewGhost);
         gsap.set(touched, { clearProps: "transform,opacity,visibility" });
         viewFlightRef.current = null;
         setViewMorph(false);
@@ -2392,6 +2420,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
                       sizes={PROJECT_INDEX_PREVIEW_IMAGE_SIZES}
                       loading="eager"
                       reveal="instant"
+                      holdVideo
                     />
                   </span>
                 ) : null}
@@ -2406,6 +2435,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
                     imagePreload
                     loading="eager"
                     reveal="instant"
+                    videoDelayMs={PREVIEW_VIDEO_DWELL_MS}
                   />
                 </span>
               </span>
@@ -2438,6 +2468,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
                 imagePreload
                 loading="eager"
                 reveal="instant"
+                videoDelayMs={PREVIEW_VIDEO_DWELL_MS}
               />
             </div>,
             document.body,

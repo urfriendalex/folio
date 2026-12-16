@@ -8,11 +8,12 @@ import {
   useState,
   type CSSProperties,
 } from "react";
+import { useRouter } from "next/navigation";
 import { RevealLines } from "@/components/motion/RevealLines/RevealLines";
 import { ScrollReveal } from "@/components/motion/ScrollReveal/ScrollReveal";
 import revealStyles from "@/components/motion/shared/reveal.module.scss";
 import { IntentPrefetchLink } from "@/components/navigation/IntentPrefetchLink";
-import type { ProjectEntry } from "@/content/projects/types";
+import type { ProjectSummary } from "@/content/projects/types";
 import { ProjectCard } from "@/components/ui/ProjectCard/ProjectCard";
 import {
   coerceProjectGridView,
@@ -21,11 +22,12 @@ import {
 } from "@/lib/projectLayout";
 import { resolveEase } from "@/lib/motion";
 import { useRestoredScrollBypass } from "@/lib/restoredScroll";
+import { warmRoutes } from "@/lib/routeWarmup";
 import { useWorkRevealOnView } from "@/lib/useWorkRevealOnView";
 import styles from "./WorkSection.module.scss";
 
 type WorkSectionProps = {
-  projects: ProjectEntry[];
+  projects: ProjectSummary[];
 };
 
 type GridView = "stack" | "wide" | "regular";
@@ -89,6 +91,16 @@ const WORK_TITLE = "Selected projects";
 
 export function WorkSection({ projects }: WorkSectionProps) {
   const [view, setView] = useState<GridView>("wide");
+  const router = useRouter();
+
+  /* The routes these cards and "View all projects" lead to, asked for before any card clip starts
+     (clips wait for it, see `routeWarmup`). The cards' clips are megabytes each and begin as the section
+     nears the viewport, which is exactly when a visitor is about to click one: a route requested then
+     queued behind them. */
+  useEffect(
+    () => warmRoutes(router, [...projects.map((project) => `/projects/${project.slug}`), "/projects"]),
+    [projects, router],
+  );
   // Must match SSR: never read viewport in useState initializer or server/desktop
   // and client/mobile first paints diverge and React hydration fails.
   const cardRefs = useRef(new Map<string, HTMLElement>());
@@ -301,6 +313,8 @@ export function WorkSection({ projects }: WorkSectionProps) {
               immediate={skipEntranceReveal}
               visible={workRevealVisible}
               staggerIndexOffset={WORK_CARD_STAGGER_OFFSET}
+              /* Below the hero: a clip is fetched in full once its card is seen, not for every visit. */
+              videoPreload="whenSeen"
               cardRef={(node) => setCardNode(project.slug, node)}
             />
           ))}
