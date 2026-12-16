@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { watchLinkUnderlineLoading } from "@/lib/linkUnderlineLoading";
 import { setRoutePending } from "@/lib/useNavigationFlightLock";
+import { recordPathOnScreen } from "@/lib/workReturn";
 
 const ROUTE_ENTER_CLASS = "route-entering";
 /** Keep in sync with the `route-enter` animation duration in AppShell.module.scss. */
@@ -18,6 +19,8 @@ export function RouteTransition() {
   const previousPathnameRef = useRef(pathname);
 
   useEffect(() => watchLinkUnderlineLoading(), []);
+
+  useEffect(() => recordPathOnScreen(pathname), [pathname]);
 
   useEffect(() => {
     /* Back/forward supersedes any pushed route; the popstate target may even be the current path. */
