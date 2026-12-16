@@ -535,26 +535,34 @@
 }
 
 /* Phone list entrance: no W (it cannot be read at that width), but each row's rule arrives in the
-   site's pixel language, as two separate beats. First it is plotted left to right as a dotted line in
-   hard steps. Only once the dots are all down does a solid layer ink over them from the left. The two
-   must not overlap, or the dots read as a flicker instead of a drawn line. Plot + ink take longer than
-   the desktop rule (`--index-rule-ms`): keep the sum in sync with VIEW_INDEX_MOBILE_RULE_MS in
-   ProjectsIndex.tsx, which holds `data-entered` back until the last row is solid. */
+   site's pixel language. It is plotted left to right as dashes in hard steps, rests a beat, then the
+   dashes lengthen until the gaps close and the line is solid. It stays one line throughout: the dashes
+   are a mask over the real rule, never a second layer, because `--line-color` is translucent and two
+   layers would add up and show the dashes through the solid. Plot + fill take longer than the desktop
+   rule (`--index-rule-ms`): keep `--rule-fill-lag` + `--rule-fill-ms` in sync with
+   VIEW_INDEX_MOBILE_RULE_MS in ProjectsIndex.tsx, which holds `data-entered` back until the last row
+   is solid. The fill is linear: the travel is only 3px, so a curve spends it in a couple of frames. */
 @media (prefers-reduced-motion: no-preference) {
   .table[data-mobile-list="true"] .row::before {
     --rule-plot-ms: 560ms;
-    --rule-ink-ms: 440ms;
-    /* Ink starts a touch before the last dots land; its curve idles first, so the eye gets a beat of
-       fully dotted line. */
-    --rule-ink-lag: 520ms;
+    --rule-fill-ms: 360ms;
+    --rule-fill-lag: 600ms;
     --rule-row-delay: calc(var(--index-rule-delay) + var(--item-index, 0) * var(--index-stagger));
 
     animation:
       indexRule var(--rule-plot-ms) steps(18, end) both,
-      indexRuleInk var(--rule-ink-ms) var(--ease-draw) both;
+      indexRuleFill var(--rule-fill-ms) linear both;
     animation-delay:
       var(--rule-row-delay),
-      calc(var(--rule-row-delay) + var(--rule-ink-lag));
+      calc(var(--rule-row-delay) + var(--rule-fill-lag));
+  }
+
+  .page:not([data-entered="true"]) .table[data-mobile-list="true"] .row::before {
+    mask-image: repeating-linear-gradient(
+      90deg,
+      #000 0 var(--index-rule-dash),
+      transparent var(--index-rule-dash) 5px
+    );
   }
 }
 
@@ -1093,29 +1101,20 @@
   }
 }
 
-/* Dots underneath, a solid layer growing over them from the left. The image is the same in both
-   frames, so only the solid layer's width animates. */
-@keyframes indexRuleInk {
+@property --index-rule-dash {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 5px;
+}
+
+/* Dash length within the 5px repeat: at 5px the gaps are gone and the mask is fully opaque. */
+@keyframes indexRuleFill {
   from {
-    background-color: transparent;
-    background-image:
-      linear-gradient(var(--line-color), var(--line-color)),
-      repeating-linear-gradient(90deg, var(--line-color) 0 2px, transparent 2px 5px);
-    background-repeat: no-repeat, repeat;
-    background-size:
-      0% 100%,
-      auto;
+    --index-rule-dash: 2px;
   }
 
   to {
-    background-color: transparent;
-    background-image:
-      linear-gradient(var(--line-color), var(--line-color)),
-      repeating-linear-gradient(90deg, var(--line-color) 0 2px, transparent 2px 5px);
-    background-repeat: no-repeat, repeat;
-    background-size:
-      100% 100%,
-      auto;
+    --index-rule-dash: 5px;
   }
 }
 

@@ -242,6 +242,29 @@ function FooterWordmarkStrip({ theme }: { theme: Theme }) {
   );
 }
 
+/** A block starts once its own top edge is this far above the fold: late enough to be seen arriving, early
+    enough that the rule above it is already drawing. */
+const FOOTER_REVEAL_VIEW = { rootMargin: "0px 0px -8% 0px", threshold: 0 };
+
+function FooterReveal({
+  as: Tag = "div",
+  className,
+  children,
+}: {
+  as?: "div" | "p";
+  className: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement & HTMLParagraphElement>(null);
+  const revealed = useRevealOnView(ref, FOOTER_REVEAL_VIEW);
+
+  return (
+    <Tag ref={ref} className={className} data-revealed={revealed}>
+      {children}
+    </Tag>
+  );
+}
+
 export function Footer() {
   const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getServerThemeSnapshot);
   const footerMode = useSyncExternalStore(
@@ -282,11 +305,9 @@ export function Footer() {
 
   /** Mobile always uses the editorial “minimal” layout; no toolbar chrome. */
   const minimalFooter = isMobileViewport || footerMode === "minimal";
-  /* Rule draws just above the fold, before the first row of content scrolls in: any later and the visitor
-     scrolls into a blank block first. Cover only mounts in minimal mode, so re-observe on switch. */
+  /* Cover only mounts in minimal mode, so re-observe on switch. */
   const footerLineVisible = useRevealOnView(minimalFooterCoverRef, {
-    rootMargin: "0px 0px -6% 0px",
-    threshold: 0,
+    ...FOOTER_REVEAL_VIEW,
     observerDisabled: !minimalFooter,
   });
   /** Desktop + toolbar: only the taskbar (editorial + wordmark hidden). */
@@ -671,7 +692,7 @@ export function Footer() {
             <div className={`page-shell ${styles.inner}`}>
               <div className={styles.editorial}>
                 <div className={`${styles.editorialCol} ${styles.editorialColPrimary}`}>
-                  <div className={styles.editorialTextCluster}>
+                  <FooterReveal className={styles.editorialTextCluster}>
                     <p className={styles.editorialLead}>{contactContent.availability}</p>
                     {contactContent.availabilityAi.trim() ? (
                       <p className={styles.editorialBody}>{contactContent.availabilityAi}</p>
@@ -681,14 +702,16 @@ export function Footer() {
                       <span className={styles.bookingButtonText}>Schedule a call</span>
                       <span className={styles.bookingButtonMeta}>Cal.com</span>
                     </CalBookingTrigger>
-                  </div>
+                  </FooterReveal>
                   {contactContent.editorialIntro.trim() ? (
-                    <p className={styles.editorialIntro}>{contactContent.editorialIntro}</p>
+                    <FooterReveal as="p" className={styles.editorialIntro}>
+                      {contactContent.editorialIntro}
+                    </FooterReveal>
                   ) : null}
                 </div>
 
                 <div className={`${styles.editorialCol} ${styles.editorialColSecondary}`}>
-                  <div className={styles.emailBlock}>
+                  <FooterReveal className={styles.emailBlock}>
                     <span className={styles.editorialLabel}>Email</span>
                     <a
                       href={`mailto:${contactContent.email}`}
@@ -696,8 +719,8 @@ export function Footer() {
                     >
                       {contactContent.email}
                     </a>
-                  </div>
-                  <div className={styles.connectBlock}>
+                  </FooterReveal>
+                  <FooterReveal className={styles.connectBlock}>
                     <span className={styles.connectLabel}>Connect</span>
                     <ul className={styles.connectList}>
                       {QUICK_LINKS.map((link) => (
@@ -708,11 +731,11 @@ export function Footer() {
                         </li>
                       ))}
                     </ul>
-                  </div>
+                  </FooterReveal>
                 </div>
 
                 <div className={`${styles.editorialCol} ${styles.editorialColTertiary}`}>
-                  <div className={styles.localeCluster}>
+                  <FooterReveal className={styles.localeCluster}>
                     <div className={styles.localeBlock}>
                       <span className={styles.localeLabel}>Location</span>
                       <span className={styles.localeValue}>{contactContent.location}</span>
@@ -735,8 +758,8 @@ export function Footer() {
                       </div>
                       <p className={styles.localeMeta}>{timeContext}</p>
                     </div>
-                  </div>
-                  <div className={styles.columnControls}>
+                  </FooterReveal>
+                  <FooterReveal className={styles.columnControls}>
                     <IntentPrefetchLink href="/faq" className={`link-underline ${styles.columnControlBtn}`}>
                       FAQ
                     </IntentPrefetchLink>
@@ -756,11 +779,11 @@ export function Footer() {
                       Back to top
                     </button>
                     {showDisplayModeToggle && displayControlBlock}
-                  </div>
+                  </FooterReveal>
                 </div>
               </div>
 
-              <div className={styles.brand}>
+              <FooterReveal className={styles.brand}>
                 {contactContent.footerStatement.trim() ? (
                   <p className={styles.brandStatement}>{contactContent.footerStatement}</p>
                 ) : null}
@@ -772,7 +795,7 @@ export function Footer() {
                     {formatCopyrightLine(year, contactContent.footerLegalEntity)}
                   </span>
                 </div>
-              </div>
+              </FooterReveal>
             </div>
           </div>
           {clientPortalsReady &&

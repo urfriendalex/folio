@@ -1247,9 +1247,11 @@
   transition: none;
 }
 
-/* One-time entrance, driven by the same trigger as the top rule (`data-line-visible`): column blocks rise
-   in on a diagonal — (column + row) × stagger — while the rule draws, then the brand row. Instant during a
-   restore window (globals.scss) and absent without JS (`reveals-enabled` gate). */
+/* One-time entrance. Each block has its own trigger (`FooterReveal`, `data-revealed`), so it rises in as it
+   is scrolled to: the footer is nearly a full phone screen tall, and one shared trigger finished the lower
+   blocks before they were ever on screen. The stagger only orders blocks that arrive together, on a
+   diagonal: (column + row). Instant during a restore window (globals.scss) and absent without JS
+   (`reveals-enabled` gate). */
 .editorialColSecondary {
   --footer-col: 1;
 }
@@ -1262,37 +1264,36 @@
   --footer-row: 1;
 }
 
-.editorialCol > :nth-child(3) {
-  --footer-row: 2;
-}
-
-.editorialCol > :nth-child(n + 4) {
-  --footer-row: 3;
-}
-
 .brand {
-  --footer-col: 3;
+  --footer-col: 1;
 }
 
-:global(html.reveals-enabled) .minimalFooterCover :is(.editorialCol > *, .brand) {
+/* Stacked on phones: scrolling already orders the columns. */
+@media (max-width: 48rem) {
+  .editorialColSecondary,
+  .editorialColTertiary,
+  .brand {
+    --footer-col: 0;
+  }
+}
+
+:global(html.reveals-enabled) .minimalFooterCover [data-revealed] {
   opacity: 0;
   transform: translate3d(0, var(--reveal-rise), 0);
   transition:
     opacity var(--duration-reveal-fade) ease,
     transform var(--duration-reveal-move) var(--ease-reveal);
-  transition-delay: calc(
-    var(--duration-draw-long) * 0.06 + (var(--footer-col, 0) + var(--footer-row, 0)) * var(--stagger)
-  );
+  transition-delay: calc((var(--footer-col, 0) + var(--footer-row, 0)) * var(--stagger));
 }
 
-:global(html.reveals-enabled) .minimalFooterCover[data-line-visible="true"] :is(.editorialCol > *, .brand) {
+:global(html.reveals-enabled) .minimalFooterCover [data-revealed="true"] {
   opacity: 1;
   transform: translate3d(0, 0, 0);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .minimalFooterCover::before,
-  .minimalFooterCover :is(.editorialCol > *, .brand) {
+  .minimalFooterCover [data-revealed] {
     transition: none;
   }
 }

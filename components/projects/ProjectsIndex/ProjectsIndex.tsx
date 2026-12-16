@@ -240,7 +240,7 @@ const VIEW_INDEX_RULE_MS = 640;
 const VIEW_INDEX_RULE_DELAY_MS = 0;
 const VIEW_ENTER_DONE_MS =
   VIEW_ENTER_STAGGER_CAP * VIEW_INDEX_STAGGER_MS + VIEW_INDEX_RULE_DELAY_MS + VIEW_INDEX_RULE_MS + 40;
-/** Phone list rule: dotted plot, then solid ink (`--rule-ink-lag` + `--rule-ink-ms` in the SCSS). */
+/** Phone list rule: dashed plot, then the gaps close (`--rule-fill-lag` + `--rule-fill-ms` in the SCSS). */
 const VIEW_INDEX_MOBILE_RULE_MS = 960;
 const VIEW_ENTER_DONE_MOBILE_LIST_MS = VIEW_ENTER_DONE_MS - VIEW_INDEX_RULE_MS + VIEW_INDEX_MOBILE_RULE_MS;
 /** Desktop list "W" entrance. Passed to the SCSS as `--w-ms` / `--w-write-ms` on the table. */
