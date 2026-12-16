@@ -23,7 +23,7 @@ import { contactContent, formatCopyrightLine } from "@/content/contact";
 import { heroContent } from "@/content/hero";
 import { ROOT_THEME_ATTRIBUTE, syncBrowserChromeTheme, type ThemeName } from "@/lib/browserChrome";
 import { wordmarkFontSizePxForWidth } from "@/lib/footerWordmarkFitPretext";
-import { isBodyScrollLocked } from "@/lib/scrollLock";
+import { isBodyScrollLocked, onBodyScrollLock } from "@/lib/scrollLock";
 import { replayPreloader } from "@/lib/preloaderReplay";
 import { clearLocationHash, getLenis, scrollToTop } from "@/lib/smoothScroll";
 import { DayShift, formatTimeZonePlace, LiveClock, useTimeZoneInfo } from "./TimeZoneStatus";
@@ -394,8 +394,12 @@ export function Footer() {
 
     const lenis = getLenis();
     const unsubscribeLenis = lenis?.on("scroll", update);
+    /* A menu link swaps the route while the page is locked, and the new page can open at the top without a
+       single scroll event: without this the wordmark stays painted over it. */
+    const unsubscribeLock = onBodyScrollLock({ afterUnlock: update });
 
     return () => {
+      unsubscribeLock();
       resizeObserver.disconnect();
       window.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
