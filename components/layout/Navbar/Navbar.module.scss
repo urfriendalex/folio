@@ -520,23 +520,6 @@
     visibility: hidden;
   }
 
-  /* Bottom scrim: busy page content must not read through behind the clocks and social links. */
-  .mobileOverlay::before {
-    content: "";
-    position: absolute;
-    inset: auto 0 0;
-    z-index: 0;
-    height: 10rem;
-    pointer-events: none;
-    background: linear-gradient(to top, var(--overlay-immersive-scrim) 0 55%, transparent);
-    opacity: 0;
-    transition: opacity 260ms ease;
-  }
-
-  .mobileOverlay[data-open="true"]::before {
-    opacity: 1;
-  }
-
   .mobileOverlay::after {
     content: "";
     position: absolute;
@@ -567,7 +550,6 @@
     visibility: hidden !important;
   }
 
-  :global(html.nav-overlay-instant) .mobileOverlay::before,
   :global(html.nav-overlay-instant) .mobileOverlay::after {
     transition: none !important;
     opacity: 0 !important;
