@@ -406,10 +406,10 @@ export function ProjectPage({
     useMemo(() => {
       const hasVisit = Boolean(primaryProjectUrl);
       const descriptorLineCount = Math.max(1, descriptorLines.length);
-      const visitOffsetValue = descriptorLineCount;
-      const overviewOffsetValue = descriptorLineCount + (hasVisit ? 1 : 0);
+      const overviewOffsetValue = descriptorLineCount;
+      const visitOffsetValue = descriptorLineCount + 1;
       return {
-        total: overviewOffsetValue + 1,
+        total: descriptorLineCount + (hasVisit ? 2 : 1),
         descriptorOffset: 0,
         visitOffset: visitOffsetValue,
         overviewOffset: overviewOffsetValue,
@@ -1478,32 +1478,10 @@ export function ProjectPage({
                     className={styles.toolbarActions}
                     data-has-visit={primaryProjectUrl ? "true" : undefined}
                   >
-                    {primaryProjectUrl ? (
-                      <a
-                        href={primaryProjectUrl}
-                        className={`link-underline ${styles.toolbarAction}`}
-                        data-align="start"
-                        data-underline-ready={visitUnderlineReady ? "true" : undefined}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        tabIndex={toolbarLinesVisible ? 0 : -1}
-                      >
-                        <RevealLines
-                          as="span"
-                          className={styles.toolbarActionReveal}
-                          text={visitLabel}
-                          measureLines={false}
-                          offset={visitOffset}
-                          stepMs={lineStepMs}
-                          total={total}
-                          visible={toolbarLinesVisible}
-                        />
-                      </a>
-                    ) : null}
                     <button
                       type="button"
                       className={`link-underline ${styles.toolbarAction}`}
-                      data-align="end"
+                      data-align={primaryProjectUrl ? "start" : "end"}
                       data-underline-ready={overviewUnderlineReady ? "true" : undefined}
                       onClick={openOverview}
                       aria-haspopup="dialog"
@@ -1521,6 +1499,28 @@ export function ProjectPage({
                         visible={toolbarLinesVisible}
                       />
                     </button>
+                    {primaryProjectUrl ? (
+                      <a
+                        href={primaryProjectUrl}
+                        className={`link-underline ${styles.toolbarAction}`}
+                        data-align="end"
+                        data-underline-ready={visitUnderlineReady ? "true" : undefined}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        tabIndex={toolbarLinesVisible ? 0 : -1}
+                      >
+                        <RevealLines
+                          as="span"
+                          className={styles.toolbarActionReveal}
+                          text={visitLabel}
+                          measureLines={false}
+                          offset={visitOffset}
+                          stepMs={lineStepMs}
+                          total={total}
+                          visible={toolbarLinesVisible}
+                        />
+                      </a>
+                    ) : null}
                   </div>
                 </div>
               </div>
