@@ -1,0 +1,249 @@
+/* Item boxes are the gallery's layout. With WebGL running they are empty: the stage (a fixed canvas in
+   the app shell) reads their rects every frame and draws the media over them, bent at the screen edges.
+   Without WebGL they hold the media themselves and this is a plain vertical gallery. */
+.gallery {
+  --gallery-width: min(58vw, 64rem);
+  --gallery-max-height: 76svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(2.25rem, 8vh, 5.5rem);
+  box-sizing: border-box;
+  width: 100%;
+  padding-block: 0 clamp(2rem, 8vh, 5rem);
+}
+
+@media (max-width: 48rem) {
+  .gallery {
+    --gallery-width: calc(100vw - 2 * var(--content-padding-inline));
+    --gallery-max-height: 70svh;
+    gap: clamp(1.5rem, 6vh, 3rem);
+  }
+}
+
+.item {
+  position: relative;
+  width: min(var(--gallery-width), calc(var(--gallery-max-height) * var(--pm-ar)));
+  aspect-ratio: var(--pm-w) / var(--pm-h);
+  margin: 0;
+  /* Read by the stage as the planes' corner radius; also clips the media in the DOM fallback. */
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+}
+
+@media (max-width: 48rem) {
+  .item {
+    border-radius: var(--radius-panel-md);
+  }
+}
+
+.itemMedia {
+  width: 100%;
+  height: 100%;
+}
+
+.itemButton {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.itemButton:disabled {
+  cursor: default;
+}
+
+.gallery[data-mode="dom"] .itemButton {
+  pointer-events: none;
+}
+
+.itemButton:focus-visible:not(:where([data-input-modality="pointer"] *)) {
+  outline: var(--focus-ring);
+  outline-offset: -3px;
+}
+
+/* ---------------------------------------------------------------------------------------------
+   Focus mode: a viewport layer that takes the gestures, plus the glass controls that used to live
+   in the separate media overlay. It sits over the canvas and under the project toolbar.
+   --------------------------------------------------------------------------------------------- */
+.focusLayer {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  touch-action: none;
+}
+
+.focusLayer[data-active="true"] {
+  pointer-events: auto;
+  cursor: zoom-out;
+}
+
+.controls {
+  position: fixed;
+  inset-inline: max(env(safe-area-inset-left), var(--content-padding-inline));
+  bottom: calc(
+    env(safe-area-inset-bottom, 0px) + clamp(1.3rem, 3vw, 1.85rem) + clamp(3.35rem, 5.8vw, 3.95rem) + 0.75rem
+  );
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  opacity: 0;
+  transform: translateY(0.4rem);
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 220ms var(--ease-out),
+    transform 280ms var(--ease-out),
+    visibility 0s linear 280ms;
+}
+
+.controls[data-visible="true"] {
+  opacity: 1;
+  transform: translateY(0);
+  visibility: visible;
+  transition-delay: 160ms, 160ms, 0s;
+}
+
+.controls[data-visible="true"] .controlGroup {
+  pointer-events: auto;
+}
+
+.controlGroup {
+  display: inline-flex;
+  gap: 0.35rem;
+  cursor: default;
+}
+
+.controlButton {
+  appearance: none;
+  position: relative;
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0 0.55rem;
+  border: 0;
+  /* Chromium isolates descendants under a non-round corner shape. */
+  corner-shape: round;
+  border-radius: var(--radius-panel-sm);
+  background: transparent;
+  color: var(--fg-color);
+  font-family: var(--font-pixel-square-stack);
+  font-size: 0.62rem;
+  letter-spacing: var(--tracking-label-sm);
+  text-transform: lowercase;
+  cursor: pointer;
+}
+
+/* A real sibling layer keeps Chromium blur and glyph blending independent. */
+.controlGlass {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  border: 1px solid color-mix(in srgb, var(--overlay-immersive-fg) 20%, transparent);
+  border-radius: inherit;
+  corner-shape: squircle;
+  background: color-mix(in srgb, var(--bg-color) 62%, transparent);
+  -webkit-backdrop-filter: var(--overlay-immersive-backdrop-filter);
+  backdrop-filter: var(--overlay-immersive-backdrop-filter);
+  pointer-events: none;
+  transition:
+    transform 120ms var(--ease-out),
+    background 140ms var(--ease-out),
+    border-color 140ms var(--ease-out);
+}
+
+/* Keep the visible control compact while preserving a 44px touch target. */
+.controlButton::after {
+  content: "";
+  position: absolute;
+  z-index: 4;
+  inset: -0.125rem;
+}
+
+/* Over the page rather than a dark immersive backdrop, so the glyphs take the page's ink. */
+.controlGlyph {
+  position: relative;
+  z-index: 3;
+  display: block;
+  color: var(--fg-color);
+  transition:
+    transform 120ms var(--ease-out),
+    color 140ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .controlButton:hover .controlGlass {
+    background: color-mix(in srgb, var(--overlay-immersive-fg) 15%, transparent);
+    border-color: color-mix(in srgb, var(--overlay-immersive-fg) 28%, transparent);
+  }
+}
+
+.controlButton:focus-visible:not(:where([data-input-modality="pointer"] *)) .controlGlass {
+  background: color-mix(in srgb, var(--overlay-immersive-fg) 15%, transparent);
+  border-color: color-mix(in srgb, var(--overlay-immersive-fg) 28%, transparent);
+}
+
+.controlButton:active .controlGlass,
+.controlButton:active .controlGlyph {
+  transform: scale(0.96);
+}
+
+.controlButton:disabled {
+  cursor: default;
+}
+
+.controlButton:disabled .controlGlass {
+  border-color: color-mix(in srgb, var(--overlay-immersive-fg) 10%, transparent);
+  background: color-mix(in srgb, var(--bg-color) 40%, transparent);
+}
+
+.controlButton:disabled .controlGlyph {
+  color: color-mix(in srgb, var(--fg-color) 32%, transparent);
+}
+
+.position {
+  position: fixed;
+  top: calc(var(--header-height) + 0.5rem);
+  left: max(var(--content-padding-inline), 0.8rem);
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  margin: 0;
+  color: color-mix(in srgb, var(--signal-color) 76%, var(--fg-color));
+  font-family: var(--font-pixel-square-stack);
+  font-size: 0.54rem;
+  line-height: 1;
+  letter-spacing: var(--tracking-label-sm);
+  opacity: 0;
+  transform: translateY(0.3rem);
+  pointer-events: none;
+  transition:
+    opacity 220ms var(--ease-out),
+    transform 280ms var(--ease-out);
+}
+
+.position[data-visible="true"] {
+  opacity: 1;
+  transform: translateY(0);
+  transition-delay: 140ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .controls,
+  .position {
+    transform: none;
+    transition-duration: 0s;
+    transition-delay: 0s;
+  }
+
+  .controlButton:active .controlGlass,
+  .controlButton:active .controlGlyph {
+    transform: none;
+  }
+}

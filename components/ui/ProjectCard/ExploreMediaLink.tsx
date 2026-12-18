@@ -22,6 +22,7 @@ export function ExploreMediaLink({ href, ariaLabel, children }: ExploreMediaLink
       href={href}
       className={styles.media}
       data-work-morph-rest=""
+      data-gallery-flight-media=""
       aria-label={ariaLabel}
       nativeNavigation
       onPointerEnter={cue.onPointerEnter}
