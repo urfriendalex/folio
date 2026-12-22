@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useEffect, useMemo, useState } from "react";
+import { startTransition, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { contactContent } from "@/content/contact";
 import { AddToCalendar } from "./AddToCalendar";
 import { getCalPageHref, normalizeCalLink } from "./calBooking";
@@ -372,7 +372,8 @@ export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentPr
     return () => controller.abort();
   }, []);
 
-  useEffect(() => {
+  // A layout effect, so the last request is cancelled as new dates commit: a late reply can't replace their loading state.
+  useLayoutEffect(() => {
     if (!selectedEventId) {
       return;
     }
@@ -399,6 +400,10 @@ export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentPr
         return payload.slots;
       })
       .then((slots) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+
         setSlotsState({ status: "ready", data: slots });
       })
       .catch((error: unknown) => {
