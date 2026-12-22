@@ -524,12 +524,17 @@
   --w-x: calc(1 - var(--w-t, 0) * 0.25);
 }
 
+/* Coming back from a project (`data-returning`) skips the W and the phone's dashed rules below: the rows
+   keep their base entrance, rule then text, which is also how the list arrives from the grid. `:where()`
+   so the condition adds no weight, or these would outrank `data-list-arrive`; written as "not inside a
+   returning page" so they still cover the outgoing clone, which sits outside `.page`. */
+
 /* The W does the revealing on the desktop list, so the rows sit ready underneath it. */
 @media (prefers-reduced-motion: no-preference) {
-  .table:not([data-mobile-list="true"]) .row::before,
-  .table:not([data-mobile-list="true"]) .row .identity,
-  .table:not([data-mobile-list="true"]) .row .descriptor,
-  .table:not([data-mobile-list="true"]) .row .year {
+  .table:not([data-mobile-list="true"]):where(:not(.page[data-returning="true"] *)) .row::before,
+  .table:not([data-mobile-list="true"]):where(:not(.page[data-returning="true"] *)) .row .identity,
+  .table:not([data-mobile-list="true"]):where(:not(.page[data-returning="true"] *)) .row .descriptor,
+  .table:not([data-mobile-list="true"]):where(:not(.page[data-returning="true"] *)) .row .year {
     animation: none;
   }
 }
@@ -543,7 +548,7 @@
    VIEW_INDEX_MOBILE_RULE_MS in ProjectsIndex.tsx, which holds `data-entered` back until the last row
    is solid. The fill is linear: the travel is only 3px, so a curve spends it in a couple of frames. */
 @media (prefers-reduced-motion: no-preference) {
-  .table[data-mobile-list="true"] .row::before {
+  .table[data-mobile-list="true"]:where(:not(.page[data-returning="true"] *)) .row::before {
     --rule-plot-ms: 560ms;
     --rule-fill-ms: 360ms;
     --rule-fill-lag: 600ms;
@@ -579,6 +584,7 @@
 .table[data-mobile-list="true"] .wBar,
 .table[data-outgoing="true"] .wBar,
 .page[data-filter-motion="true"] .wBar,
+.page[data-returning="true"] .wBar,
 .page[data-view-morph="true"] .wBar,
 .page[data-entered="true"] .wBar,
 :global(html.js-enabled) .page:not([data-enter-ready="true"]) .wBar {
