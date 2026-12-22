@@ -268,7 +268,8 @@ export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentPr
   const [overviewState, setOverviewState] = useState<AsyncState<CalOverviewResponse>>({
     status: "loading",
   });
-  const [viewerTimeZone, setViewerTimeZone] = useState("Europe/Warsaw");
+  // The overlay only ever mounts in the browser, so the first render can use the visitor's own zone.
+  const [viewerTimeZone, setViewerTimeZone] = useState(() => getViewerTimeZone("Europe/Warsaw"));
   const [rangeStart, setRangeStart] = useState(() => getLocalDateKey());
   const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
   const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
@@ -321,14 +322,23 @@ export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentPr
   const canStepForward = step === "date" ? Boolean(selectedDateKey) : step === "time" ? Boolean(selectedSlot) : false;
   const stepNumber = STEP_ORDER.indexOf(step) + 1;
 
-  useEffect(() => {
-    setViewerTimeZone(getViewerTimeZone("Europe/Warsaw"));
-  }, []);
+  /* Both are settled while rendering, so new dates never show the last request's slots or keep a day
+     that is no longer among them. */
+  const slotsKey = selectedEventId ? `${selectedEventId}|${rangeStart}|${viewerTimeZone}` : null;
+  const [requestedSlotsKey, setRequestedSlotsKey] = useState<string | null>(null);
+  if (slotsKey && slotsKey !== requestedSlotsKey) {
+    setRequestedSlotsKey(slotsKey);
+    setSlotsState({ status: "loading" });
+  }
+
+  if (selectedDateKey && !buildDateRange(rangeStart).includes(selectedDateKey)) {
+    setSelectedDateKey(null);
+    setSelectedSlot(null);
+    setStep("date");
+  }
 
   useEffect(() => {
     const controller = new AbortController();
-
-    setOverviewState({ status: "loading" });
 
     fetch("/api/cal/booking", {
       signal: controller.signal,
@@ -375,8 +385,6 @@ export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentPr
       timeZone: viewerTimeZone,
     });
 
-    setSlotsState({ status: "loading" });
-
     fetch(`/api/cal/booking/slots?${query.toString()}`, {
       signal: controller.signal,
       cache: "no-store",
@@ -406,14 +414,6 @@ export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentPr
 
     return () => controller.abort();
   }, [rangeEnd, rangeStart, selectedEventId, viewerTimeZone]);
-
-  useEffect(() => {
-    if (selectedDateKey && !buildDateRange(rangeStart).includes(selectedDateKey)) {
-      setSelectedDateKey(null);
-      setSelectedSlot(null);
-      setStep("date");
-    }
-  }, [rangeStart, selectedDateKey]);
 
   function handleEventSelect(eventTypeId: number) {
     startTransition(() => {
