@@ -561,7 +561,10 @@ export default function ASCIIAnimation({
   const [format, setFormat] = useState<"text" | "color" | null>(providedFrames ? "text" : null);
   const [isLoading, setIsLoading] = useState(true);
   const [currentFrameIndex, setCurrentFrameIndex] = useState(0);
-  const [isIntersecting, setIsIntersecting] = useState(false);
+  // Without IntersectionObserver there is nothing to wait for: count as on screen from the start.
+  const [isIntersecting, setIsIntersecting] = useState(
+    () => typeof window !== "undefined" && typeof IntersectionObserver === "undefined",
+  );
   const [isDocumentVisible, setIsDocumentVisible] = useState(true);
   const [isHovered, setIsHovered] = useState(false);
   const [scaleValue, setScaleValue] = useState(scale);
@@ -800,6 +803,7 @@ export default function ASCIIAnimation({
     resolvedSource.current = null;
     previewFrameRef.current = providedFrames?.[0] ?? null;
     hasNotifiedReadyRef.current = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- A new source restarts the load; state resets with the refs above
     setFrames(providedFrames ?? []);
     setColorFrames([]);
     setMeta(null);
@@ -892,7 +896,6 @@ export default function ASCIIAnimation({
     }
 
     if (typeof IntersectionObserver === "undefined") {
-      setIsIntersecting(true);
       if (lazy && !fullLoadTriggered.current) {
         void loadAllFrames();
       }
@@ -945,13 +948,14 @@ export default function ASCIIAnimation({
     return maskTextFrame(currentTextFrame, effectiveVisibility, visibilitySeed);
   }, [currentTextFrame, effectiveVisibility, format, usesVisibilityMask, visibilitySeed]);
   const touchWaveText = useMemo(
+    // eslint-disable-next-line react-hooks/purity -- Each new text frame draws the waves at the time it is shown
     () => applyTouchDitherFrame(maskedTextFrame, activeTouchWaves, performance.now()),
     [activeTouchWaves, maskedTextFrame],
   );
 
   useEffect(() => {
+    // `scrollVisibility` is only read while `scrollDissolve` is on.
     if (!scrollDissolve) {
-      setScrollVisibility(1);
       return;
     }
 
@@ -1024,6 +1028,7 @@ export default function ASCIIAnimation({
 
     if (!randomVisibilityReveal) {
       visibilityProgressRef.current = target;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Settles the rAF-driven progress together with its ref and callbacks
       setVisibilityProgress(target);
       onVisibilityProgress?.(target);
       if (visible) {
