@@ -50,13 +50,13 @@ export function ProjectCaseStudy({ project }: { project: ProjectEntry }) {
           <div className={styles.notes}>
             {project.overview?.trim() ? <Note title="Overview"><p>{project.overview}</p></Note> : null}
             {project.client ? <Note title="Client"><p>{formatProjectClient(project.client)}</p></Note> : null}
-            {project.roleSummary?.trim() ? <Note title="My contribution"><p>{project.roleSummary}</p></Note> : null}
+            {project.roleSummary?.trim() ? <Note title="My part"><p>{project.roleSummary}</p></Note> : null}
             {project.responsibilities?.length ? <Note title="Responsibilities"><List items={project.responsibilities} /></Note> : null}
             {project.collaboration ? <Note title="Collaboration"><p>{formatProjectCollaboration(project.collaboration)}</p></Note> : null}
             {project.stack ? <Note title="Stack"><p>{formatProjectStack(project.stack)}</p></Note> : null}
             {project.features?.length ? <Note title="Features"><List items={project.features} /></Note> : null}
             {project.impact ? (
-              <Note title="Outcomes">
+              <Note title="Outcome">
                 <p>{project.impact.summary}</p>
                 {project.impact.highlights.length ? <List items={project.impact.highlights} /> : null}
               </Note>

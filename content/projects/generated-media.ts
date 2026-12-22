@@ -17,7 +17,7 @@ export const generatedProjectMedia = {
     "media": [
       {
         "kind": "video",
-        "alt": "faq accordion",
+        "alt": "Studio Iskra FAQ, with answers about booking and equipment opening one by one",
         "loop": true,
         "desktop": {
           "src": "/projects/studio-iskra/media-01.mp4",
@@ -28,7 +28,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "gallery",
+        "alt": "Studio Iskra photo gallery opening into a full-screen viewer",
         "loop": true,
         "desktop": {
           "src": "/projects/studio-iskra/media-02.mp4",
@@ -39,7 +39,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "mob",
+        "alt": "Studio Iskra mobile homepage, with studio photos circling the booking button and the menu open",
         "loop": true,
         "desktop": {
           "src": "/projects/studio-iskra/media-03.mp4",
@@ -50,7 +50,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "Screenshot 2026 04 28 at 11.47.45 PM",
+        "alt": "Studio Iskra photo grid of the Big Studio, with a switch to the Paris Room",
         "desktop": {
           "src": "/projects/studio-iskra/media-04.png",
           "width": 1955,
@@ -59,7 +59,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "Screenshot 2026 04 28 at 11.47.58 PM",
+        "alt": "Studio Iskra booking form with the date, session length and choice of studio",
         "desktop": {
           "src": "/projects/studio-iskra/media-05.png",
           "width": 1955,
@@ -68,7 +68,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "Screenshot 2026 04 28 at 11.48.05 PM",
+        "alt": "Studio Iskra contact section with a map of the studio’s location in Warsaw",
         "desktop": {
           "src": "/projects/studio-iskra/media-06.png",
           "width": 1955,
@@ -77,7 +77,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "scroll",
+        "alt": "Studio Iskra homepage from the studio description and photos to booking and contact",
         "loop": true,
         "desktop": {
           "src": "/projects/studio-iskra/media-07.mp4",
@@ -100,7 +100,7 @@ export const generatedProjectMedia = {
     "media": [
       {
         "kind": "video",
-        "alt": "404",
+        "alt": "Ohgotmi 404 page, a rotating 3D tunnel of type with a link back home",
         "loop": true,
         "desktop": {
           "src": "/projects/ohgotmi/media-01.mp4",
@@ -111,7 +111,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "contact",
+        "alt": "Ohgotmi contact form over a turning fan of film stills",
         "loop": true,
         "desktop": {
           "src": "/projects/ohgotmi/media-02.mp4",
@@ -122,7 +122,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "footer hover",
+        "alt": "Ohgotmi footer, where the letters of the large red wordmark blur under the cursor",
         "loop": true,
         "desktop": {
           "src": "/projects/ohgotmi/media-03.mp4",
@@ -133,7 +133,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "gallery",
+        "alt": "Two rows of Ohgotmi photo projects sliding in opposite directions",
         "loop": true,
         "desktop": {
           "src": "/projects/ohgotmi/media-04.mp4",
@@ -144,7 +144,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "mobile scroll",
+        "alt": "Ohgotmi mobile homepage with the video projects and the menu open",
         "loop": true,
         "desktop": {
           "src": "/projects/ohgotmi/media-05.mp4",
@@ -155,7 +155,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "projects hover",
+        "alt": "Ohgotmi video projects grid, with titles appearing on hover",
         "loop": true,
         "desktop": {
           "src": "/projects/ohgotmi/media-06.mp4",
@@ -166,7 +166,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "projects interaction",
+        "alt": "Ohgotmi homepage film slider, then the Metamorphosis project page",
         "loop": true,
         "desktop": {
           "src": "/projects/ohgotmi/media-07.mp4",
@@ -177,7 +177,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "ScreenRecording 05 04 2026 9 00 23 PM 1",
+        "alt": "Ohgotmi mobile contact form with a fan of film stills turning behind it",
         "loop": true,
         "desktop": {
           "src": "/projects/ohgotmi/media-08.mp4",
@@ -188,7 +188,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "Screenshot 2026 04 28 at 11.55.50 PM",
+        "alt": "Ohgotmi homepage with the introduction and the first two video projects",
         "desktop": {
           "src": "/projects/ohgotmi/media-09.png",
           "width": 1955,
@@ -197,7 +197,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "Screenshot 2026 04 28 at 11.57.11 PM",
+        "alt": "Ohgotmi contact details above a full-width red wordmark",
         "desktop": {
           "src": "/projects/ohgotmi/media-10.png",
           "width": 1955,
@@ -206,7 +206,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "Screenshot 2026 04 29 at 12.14.43 AM",
+        "alt": "Ohgotmi contact page with a dark form and a fan of film stills",
         "desktop": {
           "src": "/projects/ohgotmi/media-11.png",
           "width": 1955,
@@ -227,7 +227,7 @@ export const generatedProjectMedia = {
     "media": [
       {
         "kind": "video",
-        "alt": "axf mobile login",
+        "alt": "AXESS login screen on a phone",
         "loop": true,
         "desktop": {
           "src": "/projects/axiros-axf-axess/media-01.mp4",
@@ -238,7 +238,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "dark theme simple video",
+        "alt": "AXF start page in the dark theme, with the notifications panel opening",
         "loop": true,
         "desktop": {
           "src": "/projects/axiros-axf-axess/media-02.mp4",
@@ -249,7 +249,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "edit mode",
+        "alt": "AXF component inspector showing the permissions set on one part of a page",
         "loop": true,
         "desktop": {
           "src": "/projects/axiros-axf-axess/media-03.mp4",
@@ -259,19 +259,8 @@ export const generatedProjectMedia = {
         }
       },
       {
-        "kind": "video",
-        "alt": "fm lists interaction",
-        "loop": true,
-        "desktop": {
-          "src": "/projects/axiros-axf-axess/media-04.mp4",
-          "poster": "/projects/axiros-axf-axess/media-04-poster.png",
-          "width": 1958,
-          "height": 1042
-        }
-      },
-      {
         "kind": "image",
-        "alt": "landing light",
+        "alt": "Customer Support Portal start page with search, shortcuts, devices and Axiros Academy lessons",
         "desktop": {
           "src": "/projects/axiros-axf-axess/media-05.png",
           "width": 1433,
@@ -280,7 +269,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "light device view",
+        "alt": "Customer Support Portal device page with a router’s status and Wi-Fi settings",
         "desktop": {
           "src": "/projects/axiros-axf-axess/media-06.png",
           "width": 1433,
@@ -289,7 +278,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "login",
+        "alt": "AXF login screen beside a photo of a satellite dish",
         "loop": true,
         "desktop": {
           "src": "/projects/axiros-axf-axess/media-07.mp4",
@@ -300,7 +289,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "menu hover colored theme search",
+        "alt": "AXF navigation menu opening over the start page in the light theme",
         "loop": true,
         "desktop": {
           "src": "/projects/axiros-axf-axess/media-08.mp4",
@@ -311,7 +300,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "preloader csp",
+        "alt": "Customer Support Portal loading screen, with placeholders in the shape of the page",
         "loop": true,
         "desktop": {
           "src": "/projects/axiros-axf-axess/media-09.mp4",
@@ -322,7 +311,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "Screenshot 2026 04 29 at 1.04.48 AM",
+        "alt": "AXF network topology diagram with the details of one device open",
         "desktop": {
           "src": "/projects/axiros-axf-axess/media-10.png",
           "width": 1955,
@@ -331,7 +320,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "Screenshot 2026 04 29 at 1.07.45 AM",
+        "alt": "AXF code editor with a file tree and a Python file open",
         "desktop": {
           "src": "/projects/axiros-axf-axess/media-11.png",
           "width": 1955,
@@ -340,7 +329,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "Screenshot 2026 04 29 at 12.30.20 AM",
+        "alt": "AXF table of devices grouped by model, in the dark theme",
         "desktop": {
           "src": "/projects/axiros-axf-axess/media-12.png",
           "width": 1955,
@@ -349,7 +338,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "Screenshot 2026 04 29 at 12.30.38 AM",
+        "alt": "AXF table of devices grouped by model, in the light theme",
         "desktop": {
           "src": "/projects/axiros-axf-axess/media-13.png",
           "width": 1955,
@@ -358,40 +347,11 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "Screenshot 2026 04 29 at 12.33.09 AM",
+        "alt": "AXF device search with a filter form beside the results table",
         "desktop": {
           "src": "/projects/axiros-axf-axess/media-14.png",
           "width": 1955,
           "height": 1047
-        }
-      },
-      {
-        "kind": "image",
-        "alt": "Screenshot 2026 05 04 at 11.09.33 PM",
-        "desktop": {
-          "src": "/projects/axiros-axf-axess/media-15.png",
-          "width": 1958,
-          "height": 1041
-        }
-      },
-      {
-        "kind": "image",
-        "alt": "Screenshot 2026 05 04 at 11.12.57 PM",
-        "desktop": {
-          "src": "/projects/axiros-axf-axess/media-16.png",
-          "width": 1958,
-          "height": 1041
-        }
-      },
-      {
-        "kind": "video",
-        "alt": "tree view",
-        "loop": true,
-        "desktop": {
-          "src": "/projects/axiros-axf-axess/media-17.mp4",
-          "poster": "/projects/axiros-axf-axess/media-17-poster.png",
-          "width": 1958,
-          "height": 1042
         }
       }
     ]
@@ -408,7 +368,7 @@ export const generatedProjectMedia = {
     "media": [
       {
         "kind": "video",
-        "alt": "bg change",
+        "alt": "Folio V1 homepage, with the blurred colour background changing on each click",
         "loop": true,
         "desktop": {
           "src": "/projects/portfolio-v1-yansons/media-01.mp4",
@@ -419,7 +379,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "contact light",
+        "alt": "Folio V1 contact section with social links over a grey, orange and blue gradient",
         "desktop": {
           "src": "/projects/portfolio-v1-yansons/media-02.png",
           "width": 1955,
@@ -428,7 +388,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "contact me",
+        "alt": "Folio V1 scroll from rows of outlined Contact Me lettering to the contact section",
         "loop": true,
         "desktop": {
           "src": "/projects/portfolio-v1-yansons/media-03.mp4",
@@ -439,7 +399,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "contact",
+        "alt": "Outlined Contact Me lettering repeated across a black screen",
         "desktop": {
           "src": "/projects/portfolio-v1-yansons/media-04.png",
           "width": 1955,
@@ -448,7 +408,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "menu interaction",
+        "alt": "Folio V1 full-screen menu, with the outlined links flipping over on hover",
         "loop": true,
         "desktop": {
           "src": "/projects/portfolio-v1-yansons/media-05.mp4",
@@ -459,7 +419,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "menu light",
+        "alt": "Folio V1 full-screen menu in its light version",
         "desktop": {
           "src": "/projects/portfolio-v1-yansons/media-06.png",
           "width": 1955,
@@ -468,7 +428,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "mob menu",
+        "alt": "Folio V1 on a phone, from the contact section to the open menu",
         "loop": true,
         "desktop": {
           "src": "/projects/portfolio-v1-yansons/media-07.mp4",
@@ -479,7 +439,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "mob projects",
+        "alt": "Folio V1 projects section on a phone, moving on from Kinoproby",
         "loop": true,
         "desktop": {
           "src": "/projects/portfolio-v1-yansons/media-08.mp4",
@@ -490,7 +450,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "project",
+        "alt": "Diana Milkanova’s store in the Folio V1 project slider",
         "desktop": {
           "src": "/projects/portfolio-v1-yansons/media-09.png",
           "width": 1955,
@@ -499,7 +459,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "projects interaction",
+        "alt": "Folio V1 project slider moving between sites with the Next button",
         "loop": true,
         "desktop": {
           "src": "/projects/portfolio-v1-yansons/media-10.mp4",
@@ -510,7 +470,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "scroll",
+        "alt": "Folio V1 scroll from the introduction into the project slider",
         "loop": true,
         "desktop": {
           "src": "/projects/portfolio-v1-yansons/media-11.mp4",
@@ -533,7 +493,7 @@ export const generatedProjectMedia = {
     "media": [
       {
         "kind": "video",
-        "alt": "landing intro",
+        "alt": "Kinoproby homepage with a full-screen film, the menu open and the first work sliders",
         "loop": true,
         "desktop": {
           "src": "/projects/kinoproby/media-01.mp4",
@@ -544,7 +504,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "landing scroll",
+        "alt": "Kinoproby mobile homepage from the opening image to the work sliders",
         "loop": true,
         "desktop": {
           "src": "/projects/kinoproby/media-02.mp4",
@@ -555,7 +515,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "menu",
+        "alt": "Kinoproby Photo page with the side menu opening and closing",
         "loop": true,
         "desktop": {
           "src": "/projects/kinoproby/media-03.mp4",
@@ -566,7 +526,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "metro scroll copy",
+        "alt": "Kinoproby Metro page with short films over a grainy photo of a metro platform",
         "loop": true,
         "desktop": {
           "src": "/projects/kinoproby/media-04.mp4",
@@ -577,7 +537,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "metro scroll",
+        "alt": "Kinoproby Metro series on a phone, one short film after another",
         "loop": true,
         "desktop": {
           "src": "/projects/kinoproby/media-05.mp4",
@@ -588,7 +548,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "mobile scroll",
+        "alt": "Kinoproby Commercial page on a phone, with the client list and films",
         "loop": true,
         "desktop": {
           "src": "/projects/kinoproby/media-06.mp4",
@@ -599,7 +559,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "Screenshot 2026 04 29 at 12.17.24 AM",
+        "alt": "End of the Kinoproby Commercial page, with the Layah film and social links",
         "desktop": {
           "src": "/projects/kinoproby/media-07.png",
           "width": 1955,
@@ -608,7 +568,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "Screenshot 2026 04 29 at 12.18.23 AM",
+        "alt": "Kinoproby About page with the two founders, their services and clients",
         "desktop": {
           "src": "/projects/kinoproby/media-08.png",
           "width": 1955,
@@ -617,7 +577,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "Screenshot 2026 04 29 at 12.18.53 AM",
+        "alt": "Kinoproby slider with a black and white photo from the Slow Down exhibition, a hand covered in ants",
         "desktop": {
           "src": "/projects/kinoproby/media-09.png",
           "width": 1955,
@@ -626,7 +586,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "Screenshot 2026 05 04 at 9.11.33 PM",
+        "alt": "End of the Kinoproby Metro page on a phone, with two films and social links",
         "desktop": {
           "src": "/projects/kinoproby/media-10.png",
           "width": 780,
@@ -647,7 +607,7 @@ export const generatedProjectMedia = {
     "media": [
       {
         "kind": "image",
-        "alt": "big grid",
+        "alt": "Diana Milkanova collection page with coats, trousers and jackets in a three-column grid",
         "desktop": {
           "src": "/projects/diana-milkanova/media-01.png",
           "width": 1955,
@@ -656,7 +616,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "cookie",
+        "alt": "Diana Milkanova homepage with a black leather jacket and the cookie banner",
         "desktop": {
           "src": "/projects/diana-milkanova/media-02.png",
           "width": 1955,
@@ -665,7 +625,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "menu hover",
+        "alt": "Diana Milkanova store menu over a blurred collection page, with links lighting up on hover",
         "loop": true,
         "desktop": {
           "src": "/projects/diana-milkanova/media-03.mp4",
@@ -676,7 +636,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "menu mobile",
+        "alt": "Diana Milkanova mobile homepage with a runway-style film and the menu opening over it",
         "loop": true,
         "desktop": {
           "src": "/projects/diana-milkanova/media-04.mp4",
@@ -687,7 +647,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "menu",
+        "alt": "Diana Milkanova store menu open over the blurred homepage photo",
         "desktop": {
           "src": "/projects/diana-milkanova/media-05.png",
           "width": 1955,
@@ -696,7 +656,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "newsletter",
+        "alt": "Diana Milkanova newsletter pop-up offering 10% off a first order",
         "desktop": {
           "src": "/projects/diana-milkanova/media-06.png",
           "width": 1955,
@@ -705,7 +665,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "product interaction",
+        "alt": "Diana Milkanova on a phone, from the coats and jackets page to a brown leather jacket",
         "loop": true,
         "desktop": {
           "src": "/projects/diana-milkanova/media-07.mp4",
@@ -716,7 +676,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "video",
-        "alt": "product page",
+        "alt": "Diana Milkanova’s Mia Coat page, scrolling from the photos to matching pieces",
         "loop": true,
         "desktop": {
           "src": "/projects/diana-milkanova/media-08.mp4",
@@ -727,7 +687,7 @@ export const generatedProjectMedia = {
       },
       {
         "kind": "image",
-        "alt": "product scroll",
+        "alt": "Diana Milkanova’s Mia Coat page with the photo, price, size and description",
         "desktop": {
           "src": "/projects/diana-milkanova/media-09.png",
           "width": 1955,
