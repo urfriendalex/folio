@@ -9,48 +9,44 @@ export const y2kWarsawProject: ProjectEntry = {
   categories: ["ecommerce"],
   descriptor: "Shopify storefront for a Warsaw vintage shop",
   year: "2026",
-  lastModified: "2026-10-27",
+  lastModified: "2026-12-17",
   role: "Design + Development",
-  technologies: ["Shopify"],
+  technologies: ["Shopify", "Liquid", "JavaScript", "GSAP", "CSS"],
   shortDescription:
-    "Shopify storefront for Y2K WARSAW, a vintage shop at Hoża 54 in Warsaw, with new arrivals, product pages, and a cart priced in PLN.",
+    "Shopify storefront for Y2K Warsaw, a vintage shop at Hoża 54 where most pieces are one of a kind. Custom Liquid, in Polish and English.",
   description:
-    "A Shopify storefront for Y2K WARSAW, the vintage shop at Hoża 54 in Warsaw. The site opens on new arrivals, then brand, menswear, and womenswear collections, product pages, and cart.",
+    "Y2K Warsaw sells branded vintage from a shop at Hoża 54. Most pieces exist once, in one size, and an online buyer can't try them on or check the seams. The store is built around that.",
   overview:
-    "The homepage leads with the wordmark and VINTAGE STORE, then new arrivals marked Curated in Warsaw, and the line You are welcome offline with the shop address. Product pages show the price in PLN, brand, condition, size on the label, and measurements. The storefront is in English and Polish, with a country selector across European markets. A condition guide grades pieces from new with tags to good, and the rentals page describes in-person rentals for stylists, photographers, and productions.",
-  roleSummary: "Solo design and development of the Shopify storefront.",
-  responsibilities: [
-    "Storefront design",
-    "Shopify build",
-    "Homepage, collection, product, and cart",
-    "Vintage condition guide and rental information",
-    "English and Polish, with prices in PLN",
-  ],
+    "Product pages have no quantity picker, and sold pieces stay up, marked as sold out. Condition follows four grades, from new with tags to good. The guide to those grades opens right on the product page, next to the return terms. There's also room for garment measurements beside the label size, because a vintage label rarely tells you how something fits.",
+  roleSummary:
+    "I designed the online store and built it with custom Liquid on Shopify's Horizon theme. Listing stays simple for the shop. Staff add a piece once, and its tags, brand and price place it in the right collections, the brand directory and the sale.",
   client: {
     name: "Y2K WARSAW",
-    type: "Vintage store",
+    type: "Vintage shop",
     industry: "Fashion",
   },
   collaboration: {
     team: "Solo",
-    details: "Designed and built the storefront alone.",
+    withClient: true,
   },
   stack: {
     platform: ["Shopify"],
+    frontend: ["Liquid", "JavaScript", "GSAP", "CSS"],
     notes:
-      "Shopify storefront. The live site shows prices in PLN, an English and Polish language choice, and a European country selector.",
+      "Custom Liquid builds the brand directory and the condition guide into the theme. Releases pull the shop's latest content first, so a theme update doesn't overwrite what staff have edited.",
   },
   features: [
-    "New arrivals, menswear, womenswear, and brand collections",
-    "Product pages with condition, size, and measurements",
-    "Cart and checkout",
-    "English and Polish, with a European country selector",
-    "Vintage condition guide",
-    "In-person rental terms for stylists and productions",
-    "Shop address at Hoża 54, Warsaw",
-    "Newsletter signup",
+    "A brand directory that builds itself from the stock",
+    "Clear rental terms for stylists, photographers and productions",
+    "Polish and English, with a choice of seven currencies",
+    "Product pages with condition, label size and measurements",
   ],
-  tags: ["Shopify", "E-commerce", "Vintage", "Fashion"],
+  impact: {
+    summary:
+      "The shop adds pieces, runs sales and edits pages without code.",
+    highlights: [],
+  },
+  tags: ["Shopify", "Liquid", "E-commerce", "Theme Development", "Vintage", "Fashion"],
   links: [{ label: "Live Site", url: "https://y2kwarsaw.com" }],
   ...generatedProjectMedia["y2k-warsaw"],
 };

@@ -204,11 +204,11 @@ export function ProjectFullInfoOverlay({ project, contentVisible }: ProjectFullI
           <div className={styles.sheetBody}>
             <div className={styles.executionColumn}>
               {project.roleSummary?.trim() ? (
-                <section className={styles.extra} aria-label="Role detail">
+                <section className={styles.extra} aria-label="My part">
                   <RevealLines
                     as="p"
                     className={`section-label ${styles.extraLabel}`}
-                    text="Summary"
+                    text="My part"
                     measureLines={false}
                     offset={get("roleDetailL")}
                     stepMs={PROJECT_OVERLAY_REVEAL_STEP_MS}
@@ -294,11 +294,11 @@ export function ProjectFullInfoOverlay({ project, contentVisible }: ProjectFullI
                 </section>
               ) : null}
               {project.impact ? (
-                <section className={styles.extra} aria-label="Impact">
+                <section className={styles.extra} aria-label="Outcome">
                   <RevealLines
                     as="p"
                     className={`section-label ${styles.extraLabel}`}
-                    text="Impact"
+                    text="Outcome"
                     measureLines={false}
                     offset={get("impactL")}
                     stepMs={PROJECT_OVERLAY_REVEAL_STEP_MS}

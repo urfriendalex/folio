@@ -5,57 +5,35 @@ export const portfolioV1YansonsProject: ProjectEntry = {
   slug: "portfolio-v1-yansons",
   orderIndex: 7,
   title: "AY FOLIO V1",
-  cardDescriptor: "WEB DEV PORTFOLIO",
+  cardDescriptor: "DEVELOPER PORTFOLIO",
   categories: ["portfolio"],
-  descriptor: "First portfolio site",
+  descriptor: "First portfolio site, built with React and GSAP",
   year: "2020",
-  lastModified: "2026-10-22",
-  role: "Solo Designer & Developer",
-  technologies: ["React", "GSAP", "JavaScript", "CSS"],
+  lastModified: "2026-12-17",
+  role: "Design + Development",
+  technologies: ["React", "GSAP", "Lenis", "Sass", "Vite"],
   shortDescription:
-    "My first portfolio site: React, GSAP, and a lot of motion experiments.",
+    "My previous portfolio, a single page in React and GSAP where scrolling down moves the project reel sideways.",
   description:
-    "My first portfolio site. Built in React with GSAP timelines, page transitions, and interaction-heavy sections, it became the place where I tested animation ideas before carrying them into client work.",
-  overview: "First folio, built as both a personal site and a place to push motion and frontend craft further.",
+    "My portfolio before this one. It's a single page with an intro, a reel of projects and a contact section, and it was where I tried out animation ideas.",
+  overview:
+    "Scroll down and the projects move sideways, stopping at one each time. On phones, one swipe moves one project. At the end, five outlined \"Contact Me\" lines stack up as you scroll, and the page turns from dark to light.",
   roleSummary:
-    "Solo: motion systems, component architecture, deployment.",
-  responsibilities: [
-    "Design and frontend build",
-    "GSAP timelines and transitions",
-    "Interaction and UX polish",
-    "Vercel hosting and routing",
-  ],
+    "I designed and built all of it in 2020.",
   client: {
     name: "Personal",
     type: "Self-initiated",
-    industry: "Portfolio / experimentation",
-  },
-  collaboration: {
-    team: "Solo",
-    withClient: false,
-    details: "Self-initiated.",
   },
   stack: {
     platform: ["Vercel"],
-    frontend: ["React", "JavaScript", "GSAP", "CSS"],
-    notes: "Animation-first frontend; GSAP for page flow and micro-interactions.",
+    frontend: ["React", "GSAP", "Lenis", "Sass", "Vite"],
   },
   features: [
-    "GSAP-heavy motion",
-    "Custom page transitions",
-    "Responsive UI with room for expression",
-    "Layout built around interaction, not the other way around",
+    "A project reel driven by vertical scroll",
+    "Three gradient backgrounds, with your choice remembered",
+    "A full-screen menu with outlined letters that fill in on hover",
   ],
-  impact: {
-    summary:
-      "Where I sharpened motion tooling and craft habits for the sites that came after.",
-    highlights: [
-      "Long, deliberate GSAP practice",
-      "Clearer sense of choreography, performance, and when to stop",
-      "Proof that React could carry a motion-heavy portfolio",
-    ],
-  },
-  tags: ["React", "GSAP", "Frontend", "Portfolio", "Animation", "Creative Development"],
+  tags: ["React", "GSAP", "Portfolio", "Animation", "Creative Development"],
   links: [{ label: "Live Site", url: "https://v1.yansons.online" }],
   ...generatedProjectMedia["portfolio-v1-yansons"],
 };
