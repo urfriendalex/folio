@@ -411,7 +411,6 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
   const filterFieldRef = useRef<HTMLDivElement | null>(null);
   const filterPanelRef = useRef<HTMLDivElement | null>(null);
   const pinRef = useRef<HTMLDivElement | null>(null);
-  const pinListRef = useRef(false);
   const pinFrozenRef = useRef(false);
   const visibleProjects = useMemo(() => filterProjectsByType(projects, filter), [filter, projects]);
   const visibleSlugs = visibleProjects.map((project) => project.slug).join(" ");
@@ -445,7 +444,13 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
   const hasPointerPosRef = useRef(false);
   const rafRef = useRef(0);
   const activeSlugRef = useRef(activeSlug);
-  activeSlugRef.current = activeSlug;
+  /* Latest values for GSAP, ScrollTrigger and touch callbacks. A layout effect, declared ahead of the
+     others, so every later effect and effect cleanup in the same commit already reads the new ones. */
+  useLayoutEffect(() => {
+    activeSlugRef.current = activeSlug;
+    previewDismissedRef.current = previewDismissed;
+    filterMenuOpenRef.current = filterMenuOpen;
+  }, [activeSlug, filterMenuOpen, previewDismissed]);
   const reducedMotion = useSyncExternalStore(
     subscribeReducedMotion,
     reducedMotionSnapshot,
@@ -510,10 +515,20 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
 
   const viewOptions: ViewOption[] = [...desktopGridOptions, LIST_OPTION];
   const isList = view === "list";
-  pinListRef.current = isMobile && isList && !previewDismissed;
-  const pinList = pinListRef.current;
-  previewDismissedRef.current = previewDismissed;
-  filterMenuOpenRef.current = filterMenuOpen;
+  const pinList = isMobile && isList && !previewDismissed;
+  /* A view starts fresh: the list brings its docked preview back, a grid has no row to hover. Set while
+     rendering, so the new view never commits with what the last one left behind. */
+  const [settledView, setSettledView] = useState(view);
+  if (settledView !== view) {
+    setSettledView(view);
+    if (isList) {
+      setPreviewIntroDone(false);
+      setActiveHighlightPending(true);
+      setPreviewDismissed(false);
+    } else {
+      setDesktopHovering(false);
+    }
+  }
   /* While the W is crossing the desktop list the rows are still covered: hold the hover highlight and
      the follow preview back. The pointer is tracked meanwhile, so both pick up where the cursor is the
      moment the entrance ends. */
@@ -633,6 +648,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
       return;
     }
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- URL is client-only; must land before the first hydrated paint
     setFilter(fromUrl);
     setActiveSlug(filterProjectsByType(projects, fromUrl)[0]?.slug ?? "");
   }, [projects]);
@@ -684,19 +700,13 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
     if (view === "list") {
       previewDismissingRef.current = false;
       previewIntroPlayedRef.current = false;
-      setPreviewIntroDone(false);
-      setActiveHighlightPending(true);
-      setPreviewDismissed(false);
     }
   }, [view]);
 
   useEffect(() => {
-    if (isList) {
-      return;
+    if (!isList) {
+      hasPointerPosRef.current = false;
     }
-
-    setDesktopHovering(false);
-    hasPointerPosRef.current = false;
   }, [isList]);
 
   useEffect(() => {
@@ -704,6 +714,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
       return;
     }
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Fallback for a row that left mid-event; resets the pointer ref with it
     setActiveSlug(visibleProjects[0]?.slug ?? "");
     setDesktopHovering(false);
     hasPointerPosRef.current = false;
@@ -741,6 +752,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
 
   useEffect(() => {
     if (!isList || !isMobile || !hasMounted || previewDismissed) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Mirrors ScrollTrigger's pin, which this effect creates and tears down
       setListPinActive(false);
       return;
     }
@@ -1043,12 +1055,10 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
 
   useEffect(() => {
     if (!isMobile || !hasMounted || isList) {
-      setToolbarFaded(false);
       return;
     }
 
     registerGsapScrollTrigger();
-    setToolbarFaded(false);
 
     const lastSlug = visibleProjects[visibleProjects.length - 1]?.slug;
     const lastNode = lastSlug
@@ -1082,6 +1092,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
 
     return () => {
       ctx.revert();
+      setToolbarFaded(false);
     };
   }, [hasMounted, isList, isMobile, view, visibleProjects, visibleSlugs]);
 
@@ -1971,6 +1982,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
 
     if (reducedMotion) {
       gsap.set(items, { autoAlpha: 1, clearProps: "transform" });
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Depends on the rows just committed to the DOM
       setFilterMotion(false);
       setEntered(true);
       return;
