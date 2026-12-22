@@ -132,6 +132,7 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
     const flight = takeGalleryFlight(project.slug);
     if (!flight) return undefined;
     flightRef.current = flight;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Taking the flight empties a one-shot store; must land before the first paint
     setFlightActive(true);
     revealPageAfterFlight();
     return () => {
