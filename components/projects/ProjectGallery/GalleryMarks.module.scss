@@ -33,7 +33,7 @@
   transform: translate3d(0, 0, 0);
   visibility: visible;
   transition:
-    transform 460ms var(--ease-out) 140ms,
+    transform 380ms var(--ease-out) 60ms,
     visibility 0s;
 }
 
@@ -112,7 +112,7 @@
   background: color-mix(in srgb, var(--signal-color) 76%, var(--fg-color));
 }
 
-/* One place for all previews: it glides along with the pointer while they blend into each other. */
+/* One place for all previews: it moves along with the pointer while they blend into each other. */
 .previews {
   position: absolute;
   top: 50%;
@@ -138,17 +138,17 @@
   transform-origin: right center;
   /* Leaves only once the next one is there, so the picture behind never shines through. */
   transition:
-    opacity 140ms var(--ease-out) 70ms,
-    transform 220ms var(--ease-out) 70ms;
+    opacity 120ms var(--ease-out) 60ms,
+    transform 180ms var(--ease-out) 60ms;
 }
 
-.preview[data-shown="true"] {
+.preview[data-shown] {
   z-index: 1;
   opacity: 1;
   transform: translate3d(0, -50%, 0);
   transition:
-    opacity 140ms var(--ease-out),
-    transform 220ms var(--ease-out);
+    opacity 110ms var(--ease-out),
+    transform 180ms var(--ease-out);
 }
 
 .preview img {
@@ -164,7 +164,7 @@
   .glass,
   .line,
   .preview,
-  .preview[data-shown="true"] {
+  .preview[data-shown] {
     transition: none;
   }
 
