@@ -158,6 +158,13 @@
     border-color 140ms var(--ease-out);
 }
 
+/* Low Power Mode and slow devices: blurring a moving canvas behind every button costs a frame each. */
+:global(html[data-gallery-lite]) .controlGlass {
+  background: color-mix(in srgb, var(--bg-color) 88%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 /* Keep the visible control compact while preserving a 44px touch target. */
 .controlButton::after {
   content: "";

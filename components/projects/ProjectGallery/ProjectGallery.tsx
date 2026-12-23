@@ -23,24 +23,31 @@ import {
   takeGalleryFlight,
   type GalleryFlight,
 } from "@/lib/gallery/flight";
+import { clamp } from "@/lib/gallery/physics";
 import type { GalleryStage, GalleryViewState } from "@/lib/gallery/stage";
 import { PROJECT_MEDIA_MOBILE_QUERY, PROJECT_STILL_IMAGE_SIZES } from "@/lib/projectMedia";
 import { getLenis } from "@/lib/smoothScroll";
 import styles from "./ProjectGallery.module.scss";
 
-const ZOOM_MIN = 1;
-const ZOOM_MAX = 3;
-const ZOOM_STEP = 0.35;
+const ZOOM_FACTOR = 1.5;
 const TAP_MAX_MOVE_PX = 12;
 const TAP_MAX_MS = 450;
-const SWIPE_DISTANCE_PX = 56;
-const SWIPE_VELOCITY_PX_PER_MS = 0.45;
-const WHEEL_STEP_THRESHOLD = 48;
-const WHEEL_STEP_COOLDOWN_MS = 720;
-const FOCUS_SCROLL_DURATION_S = 0.9;
+/** A finger that moved this far is dragging; the drag then starts from there, without a jump. */
+const DRAG_SLOP_PX = 6;
+const DOUBLE_TAP_MS = 300;
+const DOUBLE_TAP_PX = 36;
+/** Trackpads and wheels: how much scrolling turns to the next item, and when a new swipe may start. */
+const WHEEL_STEP_PX = 48;
+const WHEEL_IDLE_MS = 130;
+const WHEEL_LOCK_MS = 420;
+const SCROLL_RESTORATION_WAIT_MS = 400;
+/** Space between the controls and what is above and below them. */
+const CONTROLS_GAP_PX = 12;
 /** How long a landed flight waits for the first item's real texture before handing over anyway. */
 const FLIGHT_TEXTURE_WAIT_MS = 1500;
 const FOCUS_ROOT_CLASS = "is-gallery-focus";
+
+const REST_VIEW: GalleryViewState = { focus: null, zoomed: false, zoomedFull: false };
 
 type GalleryMode = "pending" | "gl" | "dom";
 
@@ -49,14 +56,24 @@ type ProjectGalleryProps = {
 };
 
 type PointerState = {
-  id: number;
   startX: number;
   startY: number;
   lastX: number;
   lastY: number;
   startTime: number;
-  moved: boolean;
 };
+
+/** What the fingers on the focus layer are doing. A gesture never changes its mind halfway. */
+type LayerGesture = "idle" | "pressed" | "page" | "view";
+
+/** The middle of all fingers, and how far they are from it. */
+function fingers(pointers: Map<number, PointerState>) {
+  const all = [...pointers.values()];
+  const x = all.reduce((sum, pointer) => sum + pointer.lastX, 0) / all.length;
+  const y = all.reduce((sum, pointer) => sum + pointer.lastY, 0) / all.length;
+  const spread = all.reduce((sum, pointer) => sum + Math.hypot(pointer.lastX - x, pointer.lastY - y), 0) / all.length;
+  return { x, y, spread };
+}
 
 function subscribeMedia(query: string) {
   return (onChange: () => void) => {
@@ -100,15 +117,19 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
   const stageRef = useRef<GalleryStage | null>(null);
   const flightRef = useRef<GalleryFlight | null>(null);
   const focusHistoryRef = useRef(false);
+  const openedAtRef = useRef<number | null>(null);
+  const restorationTimerRef = useRef(0);
+  /** Turning the phone rebuilds the gallery for the new layout; the open item opens again there. */
+  const reopenRef = useRef<number | null>(null);
   const pointersRef = useRef(new Map<number, PointerState>());
-  const pinchRef = useRef<{ distance: number; zoom: number } | null>(null);
-  const wheelRef = useRef({ accumulated: 0, lockedUntil: 0 });
+  const gestureRef = useRef<LayerGesture>("idle");
+  const lastTapRef = useRef<{ x: number; y: number; time: number } | null>(null);
   const pressRef = useRef<{ x: number; y: number; time: number } | null>(null);
 
   const [mode, setMode] = useState<GalleryMode>("pending");
   const [firstDrawn, setFirstDrawn] = useState(false);
   const [flightActive, setFlightActive] = useState(false);
-  const [view, setView] = useState<GalleryViewState>({ focus: null, zoom: 1, hasPan: false });
+  const [view, setView] = useState<GalleryViewState>(REST_VIEW);
 
   const reducedMotion = useSyncExternalStore(
     subscribeReducedMotion,
@@ -190,6 +211,10 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
             }
           }),
         ];
+        const reopen = reopenRef.current;
+        reopenRef.current = null;
+        if (reopen !== null && focusHistoryRef.current) stage.setFocus(reopen);
+
         if (stage.isItemReady(0)) {
           nextFrame().then(() => {
             if (!cancelled) setFirstDrawn(true);
@@ -231,12 +256,13 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
       cancelled = true;
       detachListeners.forEach((detach) => detach());
       if (stageRef.current) {
+        reopenRef.current = stageRef.current.focus;
         stageRef.current.detach();
         stageRef.current = null;
       }
       setFirstDrawn(false);
       setMode("pending");
-      setView({ focus: null, zoom: 1, hasPan: false });
+      setView(REST_VIEW);
     };
   }, [media, mobile, reducedMotion]);
 
@@ -244,21 +270,22 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
      Focus mode
      --------------------------------------------------------------------------------------------- */
 
-  /** Keeps the stage's idea of the free screen area in step with the header and the controls. */
+  /**
+   * Keeps the stage's idea of the free screen area in step with the header and the controls. Reads
+   * their sizes rather than where they are: both slide in on arrival, and an item can be opened first.
+   */
   const syncInsets = useCallback(() => {
     const stage = stageRef.current;
-    if (!stage) return;
+    const controls = controlsRef.current;
+    if (!stage || !controls) return;
     const header = document.querySelector<HTMLElement>("[data-app-navbar]");
-    const top = (header?.getBoundingClientRect().bottom ?? 72) + 12;
+    const top = (header?.offsetHeight ?? 72) + CONTROLS_GAP_PX;
     /* Controls ride just above the project toolbar's visible bar, whatever its layout. */
     const toolbarPanel = document.querySelector<HTMLElement>("[data-overlay-toolbar-slide] section");
-    const controls = controlsRef.current;
-    if (controls && toolbarPanel) {
-      const panelTop = toolbarPanel.getBoundingClientRect().top;
-      controls.style.bottom = `${Math.max(12, window.innerHeight - panelTop + 12)}px`;
-    }
-    const controlsTop = controls?.getBoundingClientRect().top ?? window.innerHeight - 140;
-    const bottom = Math.max(48, window.innerHeight - controlsTop + 14);
+    const panelTop = toolbarPanel ? toolbarPanel.getBoundingClientRect().top : window.innerHeight;
+    const controlsBottom = clamp(window.innerHeight - panelTop + CONTROLS_GAP_PX, CONTROLS_GAP_PX, window.innerHeight / 2);
+    controls.style.bottom = `${controlsBottom}px`;
+    const bottom = controlsBottom + controls.offsetHeight + CONTROLS_GAP_PX;
     const side = window.innerWidth < 768 ? 12 : 32;
     stage.setInsets({ top, bottom, side });
   }, []);
@@ -270,57 +297,61 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
     return () => window.removeEventListener("resize", syncInsets);
   }, [mode, syncInsets]);
 
-  /** Scrolls so item `index` sits in the middle of the free area; the stage grows it from there. */
-  const scrollItemToCenter = useCallback(
-    (index: number) => {
-      const el = itemRefs.current[index];
-      if (!el) return;
-      const header = document.querySelector<HTMLElement>("[data-app-navbar]");
-      const top = (header?.getBoundingClientRect().bottom ?? 72) + 12;
-      const controlsTop = controlsRef.current?.getBoundingClientRect().top ?? window.innerHeight - 140;
-      const center = top + (controlsTop - 14 - top) / 2;
-      const rect = el.getBoundingClientRect();
-      const lenis = getLenis();
-      const limit = lenis ? lenis.limit : document.documentElement.scrollHeight - window.innerHeight;
-      const target = Math.min(limit, Math.max(0, window.scrollY + rect.top + rect.height / 2 - center));
-      if (lenis) {
-        lenis.scrollTo(target, {
-          force: true,
-          immediate: reducedMotion,
-          duration: FOCUS_SCROLL_DURATION_S,
-          easing: (t: number) => 1 - Math.pow(1 - t, 4),
-        });
-      } else {
-        window.scrollTo({ top: target, behavior: reducedMotion ? "auto" : "smooth" });
-      }
-    },
-    [reducedMotion],
-  );
+  /**
+   * The column in focus mode does not depend on the page's scroll position, so the page stays put
+   * while stepping and moves once, unseen, right before closing: the item then has almost no way back.
+   */
+  const scrollPageToItem = useCallback((index: number) => {
+    const el = itemRefs.current[index];
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const lenis = getLenis();
+    const limit = document.documentElement.scrollHeight - window.innerHeight;
+    const center = stageRef.current?.focusCenter ?? window.innerHeight / 2;
+    const target = clamp(window.scrollY + rect.top + rect.height / 2 - center, 0, limit);
+    if (lenis) lenis.scrollTo(target, { force: true, immediate: true });
+    else window.scrollTo({ top: target, behavior: "instant" });
+    stageRef.current?.skipScroll();
+  }, []);
 
   const enterFocus = useCallback(
     (index: number) => {
       const stage = stageRef.current;
       if (!stage || flightActive) return;
       syncInsets();
+      openedAtRef.current = index;
       document.documentElement.classList.add(FOCUS_ROOT_CLASS);
-      scrollItemToCenter(index);
       stage.setFocus(index);
       if (!focusHistoryRef.current) {
         const state = window.history.state;
         const base = state && typeof state === "object" ? state : {};
+        /* Closing goes back in history, and the browser must not then undo the scroll made here. */
+        window.clearTimeout(restorationTimerRef.current);
+        window.history.scrollRestoration = "manual";
         window.history.pushState({ ...base, folioGalleryFocus: true }, "", window.location.href);
         focusHistoryRef.current = true;
       }
     },
-    [flightActive, scrollItemToCenter, syncInsets],
+    [flightActive, syncInsets],
   );
 
   const performExitFocus = useCallback(() => {
-    stageRef.current?.setFocus(null);
+    const stage = stageRef.current;
+    const current = stage?.focus ?? null;
+    if (stage && current !== null) {
+      if (current !== openedAtRef.current) scrollPageToItem(current);
+      stage.setFocus(null);
+    }
     document.documentElement.classList.remove(FOCUS_ROOT_CLASS);
+    /* Safari puts the old scroll position back after `popstate`, so only hand this back once that is over. */
+    window.clearTimeout(restorationTimerRef.current);
+    restorationTimerRef.current = window.setTimeout(() => {
+      window.history.scrollRestoration = "auto";
+    }, SCROLL_RESTORATION_WAIT_MS);
     pointersRef.current.clear();
-    pinchRef.current = null;
-  }, []);
+    gestureRef.current = "idle";
+    lastTapRef.current = null;
+  }, [scrollPageToItem]);
 
   const exitFocus = useCallback(() => {
     if (focusHistoryRef.current) {
@@ -338,10 +369,9 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
       if (!stage || current === null || current === undefined) return;
       const next = current + direction;
       if (next < 0 || next >= media.length) return;
-      scrollItemToCenter(next);
       stage.setFocus(next);
     },
-    [media.length, scrollItemToCenter],
+    [media.length],
   );
 
   useEffect(() => {
@@ -357,6 +387,8 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
   useEffect(
     () => () => {
       document.documentElement.classList.remove(FOCUS_ROOT_CLASS);
+      window.clearTimeout(restorationTimerRef.current);
+      window.history.scrollRestoration = "auto";
     },
     [],
   );
@@ -385,12 +417,12 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
         case "+":
         case "=":
           event.preventDefault();
-          stage?.zoomBy(ZOOM_STEP);
+          stage?.zoomBy(ZOOM_FACTOR);
           break;
         case "-":
         case "_":
           event.preventDefault();
-          stage?.zoomBy(-ZOOM_STEP);
+          stage?.zoomBy(1 / ZOOM_FACTOR);
           break;
         case "0":
           event.preventDefault();
@@ -408,38 +440,121 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [exitFocus, focused, stepFocus]);
 
-  /* Wheel while focused: trackpad pinch zooms, scrolling pans a zoomed item or steps between items. */
+  /*
+   * Wheel while focused. Pinching on a trackpad zooms at the cursor. Scrolling pans a zoomed picture,
+   * or pulls the column along until it is clear that the next item is wanted. One swipe is one item:
+   * the momentum a trackpad keeps sending afterwards is ignored until it fades or a new swipe begins.
+   */
   const focusLayerRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const layer = focusLayerRef.current;
     if (!focused || !layer) return undefined;
+    let pulled = 0;
+    let active: "page" | "view" | null = null;
+    let lockedAt = -Infinity;
+    let lastTime = -Infinity;
+    let lastSize = 0;
+    let fading = 0;
+    let idleTimer = 0;
+
+    /* A wheel never says it has stopped, so a pause stands in for lifting the finger. It lets go at rest
+       (`Infinity`: long after the last movement); whether to step is decided below. */
+    const letGo = () => {
+      window.clearTimeout(idleTimer);
+      const stage = stageRef.current;
+      if (active === "page") stage?.endPageDrag(Infinity);
+      if (active === "view") stage?.endView(performance.now());
+      active = null;
+      pulled = 0;
+    };
+    const hold = (kind: "page" | "view", stage: GalleryStage) => {
+      if (active !== kind) {
+        letGo();
+        active = kind;
+        if (kind === "page") stage.beginPageDrag();
+        else stage.beginView();
+      }
+      window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(letGo, WHEEL_IDLE_MS);
+    };
+
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       const stage = stageRef.current;
-      if (!stage) return;
+      if (!stage || gestureRef.current !== "idle") return;
       const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1;
       const dx = event.deltaX * scale;
       const dy = event.deltaY * scale;
-      if (event.ctrlKey) {
-        stage.zoomBy(-dy * 0.01);
-        return;
-      }
-      if (stage.viewState().zoom > ZOOM_MIN + 0.01) {
-        stage.panBy(-dx, -dy);
-        return;
-      }
-      const wheel = wheelRef.current;
       const now = performance.now();
-      if (now < wheel.lockedUntil) return;
-      wheel.accumulated += dy;
-      if (Math.abs(wheel.accumulated) >= WHEEL_STEP_THRESHOLD) {
-        stepFocus(wheel.accumulated > 0 ? 1 : -1);
-        wheel.accumulated = 0;
-        wheel.lockedUntil = now + WHEEL_STEP_COOLDOWN_MS;
+
+      if (event.ctrlKey) {
+        const factor = Math.exp(-clamp(dy, -60, 60) * 0.01);
+        /* A trackpad sends many small steps, already smooth; a mouse wheel sends big ones that need easing. */
+        if (Math.abs(dy) < 40) {
+          hold("view", stage);
+          stage.moveView(factor, event.clientX, event.clientY, event.clientX, event.clientY, now);
+        } else {
+          letGo();
+          stage.zoomBy(factor, event.clientX, event.clientY);
+        }
+        return;
+      }
+      if (stage.zoomed) {
+        hold("view", stage);
+        stage.moveView(null, 0, 0, -dx, -dy, now);
+        return;
+      }
+
+      /* After a step: momentum only fades, so wait for a pause, a clear new push, or a wheel's even notches. */
+      const size = Math.abs(dy);
+      const fresh = now - lastTime > WHEEL_IDLE_MS;
+      const pushed = size > fading * 1.8 + 6 || (size >= 90 && size === lastSize);
+      const locked = lockedAt > -Infinity && !fresh && !(pushed && now - lockedAt > WHEEL_LOCK_MS);
+      lastTime = now;
+      lastSize = size;
+      fading = Math.max(size, fading * 0.85);
+      if (locked) return;
+      lockedAt = -Infinity;
+
+      hold("page", stage);
+      pulled += dy;
+      if (Math.abs(pulled) >= WHEEL_STEP_PX) {
+        const direction = pulled > 0 ? 1 : -1;
+        letGo();
+        stepFocus(direction);
+        lockedAt = now;
+        return;
+      }
+      stage.dragPage(-dy, now);
+    };
+
+    /* Safari on a Mac reports trackpad pinches as its own gesture events instead of ctrl + wheel. */
+    let lastScale = 1;
+    const onGesture = (event: Event) => {
+      if (pointersRef.current.size > 0) return;
+      event.preventDefault();
+      const stage = stageRef.current;
+      const { scale, clientX, clientY } = event as Event & { scale: number; clientX: number; clientY: number };
+      const now = performance.now();
+      if (event.type === "gesturestart") {
+        lastScale = 1;
+        stage?.beginView();
+      } else if (event.type === "gesturechange") {
+        stage?.moveView(scale / lastScale, clientX, clientY, clientX, clientY, now);
+        lastScale = scale;
+      } else {
+        stage?.endView(now);
       }
     };
+
     layer.addEventListener("wheel", onWheel, { passive: false });
-    return () => layer.removeEventListener("wheel", onWheel);
+    const gestureEvents = ["gesturestart", "gesturechange", "gestureend"];
+    gestureEvents.forEach((type) => layer.addEventListener(type, onGesture, { passive: false }));
+    return () => {
+      letGo();
+      layer.removeEventListener("wheel", onWheel);
+      gestureEvents.forEach((type) => layer.removeEventListener(type, onGesture));
+    };
   }, [focused, stepFocus]);
 
   /* ---------------------------------------------------------------------------------------------
@@ -479,19 +594,23 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
     enterFocus(index);
   };
 
+  /*
+   * Focus mode: one finger swipes between items, or moves a zoomed picture; two fingers zoom and move.
+   * Every finger movement goes straight to the stage, never through React.
+   */
   const handleLayerPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     if ((event.target as HTMLElement).closest("button")) return;
     event.preventDefault();
+    const stage = stageRef.current;
     const pointers = pointersRef.current;
+    if (!stage || pointers.size >= 2) return;
     pointers.set(event.pointerId, {
-      id: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
       lastX: event.clientX,
       lastY: event.clientY,
       startTime: performance.now(),
-      moved: false,
     });
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -499,11 +618,15 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
       /* The browser may already have cancelled this touch. */
     }
     if (pointers.size === 2) {
-      const [a, b] = [...pointers.values()];
-      pinchRef.current = {
-        distance: Math.hypot(a.lastX - b.lastX, a.lastY - b.lastY),
-        zoom: stageRef.current?.viewState().zoom ?? 1,
-      };
+      stage.beginView();
+      gestureRef.current = "view";
+    } else if (stage.moving) {
+      /* A finger put down on a moving column or picture catches it. */
+      gestureRef.current = stage.zoomed ? "view" : "page";
+      if (stage.zoomed) stage.beginView();
+      else stage.beginPageDrag();
+    } else {
+      gestureRef.current = "pressed";
     }
   };
 
@@ -512,25 +635,34 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
     const pointer = pointers.get(event.pointerId);
     const stage = stageRef.current;
     if (!pointer || !stage) return;
-    const dx = event.clientX - pointer.lastX;
+
+    if (gestureRef.current === "pressed") {
+      const travelX = event.clientX - pointer.startX;
+      const travelY = event.clientY - pointer.startY;
+      const travel = Math.hypot(travelX, travelY);
+      if (travel < DRAG_SLOP_PX) return;
+      if (stage.zoomed) {
+        stage.beginView();
+        gestureRef.current = "view";
+      } else {
+        stage.beginPageDrag(pointer.startTime);
+        gestureRef.current = "page";
+      }
+      /* Only the slop is lost: a busy phone can report a whole swipe as this one movement. */
+      pointer.lastX = pointer.startX + (travelX / travel) * DRAG_SLOP_PX;
+      pointer.lastY = pointer.startY + (travelY / travel) * DRAG_SLOP_PX;
+    }
+
+    const before = fingers(pointers);
     const dy = event.clientY - pointer.lastY;
     pointer.lastX = event.clientX;
     pointer.lastY = event.clientY;
-    if (Math.hypot(event.clientX - pointer.startX, event.clientY - pointer.startY) > TAP_MAX_MOVE_PX) {
-      pointer.moved = true;
-    }
-
-    if (pointers.size >= 2 && pinchRef.current) {
-      const [a, b] = [...pointers.values()];
-      const distance = Math.hypot(a.lastX - b.lastX, a.lastY - b.lastY);
-      if (pinchRef.current.distance > 1) {
-        stage.zoomTo(pinchRef.current.zoom * (distance / pinchRef.current.distance));
-      }
-      return;
-    }
-
-    if (stage.viewState().zoom > ZOOM_MIN + 0.01) {
-      stage.panBy(dx, dy);
+    if (gestureRef.current === "page") {
+      stage.dragPage(dy, event.timeStamp);
+    } else if (gestureRef.current === "view") {
+      const after = fingers(pointers);
+      const scale = pointers.size > 1 ? after.spread / Math.max(1, before.spread) : null;
+      stage.moveView(scale, before.x, before.y, after.x, after.y, event.timeStamp);
     }
   };
 
@@ -538,7 +670,6 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
     const pointers = pointersRef.current;
     const pointer = pointers.get(event.pointerId);
     pointers.delete(event.pointerId);
-    if (pointers.size < 2) pinchRef.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       try {
         event.currentTarget.releasePointerCapture(event.pointerId);
@@ -547,30 +678,38 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
       }
     }
     const stage = stageRef.current;
-    if (!pointer || !stage || pointers.size > 0 || event.type === "pointercancel") return;
-
-    const elapsed = Math.max(1, performance.now() - pointer.startTime);
-    const deltaX = event.clientX - pointer.startX;
-    const deltaY = event.clientY - pointer.startY;
-
-    if (!pointer.moved && elapsed < TAP_MAX_MS) {
-      /* A tap off the focused item goes back to the slider. */
-      if (stage.pick(event.clientX, event.clientY) !== stage.focus) exitFocus();
+    if (!pointer || !stage) return;
+    if (pointers.size > 0) {
+      /* The finger that stays down after a pinch keeps moving the picture. */
+      if (gestureRef.current === "view") stage.beginView();
       return;
     }
 
-    if (stage.viewState().zoom > ZOOM_MIN + 0.01) return;
-    const vertical = Math.abs(deltaY) > Math.abs(deltaX) * 1.15;
-    const fast = Math.abs(deltaY) / elapsed >= SWIPE_VELOCITY_PX_PER_MS;
-    if (vertical && (Math.abs(deltaY) >= SWIPE_DISTANCE_PX || fast)) {
-      stepFocus(deltaY < 0 ? 1 : -1);
+    const gesture = gestureRef.current;
+    gestureRef.current = "idle";
+    if (gesture === "page") {
+      stage.endPageDrag(event.timeStamp);
+      return;
     }
-  };
+    if (gesture === "view") {
+      stage.endView(event.timeStamp);
+      return;
+    }
+    if (event.type === "pointercancel" || performance.now() - pointer.startTime > TAP_MAX_MS) return;
 
-  const handleLayerDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
-    const stage = stageRef.current;
-    if (!stage || stage.pick(event.clientX, event.clientY) !== stage.focus) return;
-    stage.zoomTo(stage.viewState().zoom > ZOOM_MIN + 0.01 ? ZOOM_MIN : 2);
+    /* A tap beside the item goes back to the slider; two on it zoom in there, or back out. */
+    if (stage.pick(event.clientX, event.clientY) !== stage.focus) {
+      exitFocus();
+      return;
+    }
+    const tap = { x: event.clientX, y: event.clientY, time: performance.now() };
+    const previous = lastTapRef.current;
+    if (previous && tap.time - previous.time < DOUBLE_TAP_MS && Math.hypot(tap.x - previous.x, tap.y - previous.y) < DOUBLE_TAP_PX) {
+      lastTapRef.current = null;
+      stage.toggleZoom(tap.x, tap.y);
+    } else {
+      lastTapRef.current = tap;
+    }
   };
 
   /* ---------------------------------------------------------------------------------------------
@@ -648,15 +787,14 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
           onPointerMove={focused ? handleLayerPointerMove : undefined}
           onPointerUp={focused ? handleLayerPointerUp : undefined}
           onPointerCancel={focused ? handleLayerPointerUp : undefined}
-          onDoubleClick={focused ? handleLayerDoubleClick : undefined}
         >
           <div ref={controlsRef} className={styles.controls} data-visible={focused ? "true" : undefined}>
             <div className={styles.controlGroup} role="group" aria-label="Media zoom controls">
               <button
                 type="button"
                 className={styles.controlButton}
-                onClick={() => stageRef.current?.zoomBy(-ZOOM_STEP)}
-                disabled={!focused || view.zoom <= ZOOM_MIN + 0.001}
+                onClick={() => stageRef.current?.zoomBy(1 / ZOOM_FACTOR)}
+                disabled={!focused || !view.zoomed}
                 aria-label="Zoom out media"
               >
                 <span className={styles.controlGlass} aria-hidden="true" />
@@ -666,7 +804,7 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
                 type="button"
                 className={styles.controlButton}
                 onClick={() => stageRef.current?.resetView()}
-                disabled={!focused || (view.zoom <= ZOOM_MIN + 0.001 && !view.hasPan)}
+                disabled={!focused || !view.zoomed}
                 aria-label="Reset media zoom and position"
               >
                 <span className={styles.controlGlass} aria-hidden="true" />
@@ -675,8 +813,8 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
               <button
                 type="button"
                 className={styles.controlButton}
-                onClick={() => stageRef.current?.zoomBy(ZOOM_STEP)}
-                disabled={!focused || view.zoom >= ZOOM_MAX - 0.001}
+                onClick={() => stageRef.current?.zoomBy(ZOOM_FACTOR)}
+                disabled={!focused || view.zoomedFull}
                 aria-label="Zoom in media"
               >
                 <span className={styles.controlGlass} aria-hidden="true" />

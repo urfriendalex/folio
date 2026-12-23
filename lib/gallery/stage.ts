@@ -2,6 +2,7 @@ import { Mesh, Plane, Program, Renderer, Texture, Transform } from "ogl";
 import type { ProjectMediaAsset, ProjectMediaSlot } from "@/content/projects/types";
 import { getGalleryCanvas } from "./canvasRegistry";
 import { galleryAsset, galleryStillSrc, optimizedImageUrl } from "./media";
+import { clamp, rubber, snapSpring, spring, stepSpring, unrubber, VelocityTracker, type Spring } from "./physics";
 import { GALLERY_FRAGMENT, GALLERY_VERTEX } from "./shaders";
 
 export type GalleryItemInput = {
@@ -21,8 +22,8 @@ export type GalleryInsets = { top: number; bottom: number; side: number };
 
 export type GalleryViewState = {
   focus: number | null;
-  zoom: number;
-  hasPan: boolean;
+  zoomed: boolean;
+  zoomedFull: boolean;
 };
 
 type Rect = { cx: number; cy: number; w: number; h: number };
@@ -39,6 +40,27 @@ const MAX_DT = 1 / 20;
 const APPEAR_RISE_PX = 56;
 const APPEAR_STAGGER_S = 0.07;
 const FOCUS_GAP_RATIO = 0.08;
+/** Spring speeds (1/s): opening and closing, stepping between items, zoom settling, a pan gliding out. */
+const OPEN_OMEGA = 13;
+const PAGE_OMEGA = 13;
+const ZOOM_OMEGA = 17;
+const GLIDE_OMEGA = 6;
+/** With reduced motion a released swipe still has to travel; it just gets there at once. */
+const REDUCED_OMEGA = 32;
+/** A swipe this fast (px/s), or this far towards the next item, turns the page. */
+const FLICK_SPEED = 260;
+/** A short swipe counts as a whole too: a busy phone reports its last movements late, or not at all. */
+const QUICK_SWIPE_MS = 450;
+const QUICK_SWIPE_PX = 28;
+const PAGE_THRESHOLD = 0.25;
+/** How far past the screen edges touch devices draw, as a share of the viewport height. */
+const TOUCH_OVERSCAN = 0.14;
+/** Back-to-back frames slower than this mean the browser or the device is holding frames back. */
+const SLOW_FRAME_MS = 26;
+const SLOW_FRAMES_TO_LITE = 20;
+/** Loading a page is slow everywhere; frames only count once that is over. */
+const FRAME_WATCH_DELAY_MS = 1200;
+const LITE_ROOT_ATTRIBUTE = "data-gallery-lite";
 
 function damp(current: number, target: number, lambda: number, dt: number) {
   return current + (target - current) * (1 - Math.exp(-lambda * dt));
@@ -48,8 +70,17 @@ function settled(a: number, b: number, epsilon = 0.0005) {
   return Math.abs(a - b) < epsilon;
 }
 
-function clamp(value: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, value));
+/** Zoom keeps following the fingers past its limits, with growing resistance. */
+function rubberZoom(raw: number) {
+  if (raw < ZOOM_MIN) return ZOOM_MIN - (ZOOM_MIN - raw) * 0.4;
+  if (raw > ZOOM_MAX) return ZOOM_MAX * Math.pow(raw / ZOOM_MAX, 0.35);
+  return raw;
+}
+
+function unrubberZoom(shown: number) {
+  if (shown < ZOOM_MIN) return ZOOM_MIN - (ZOOM_MIN - shown) / 0.4;
+  if (shown > ZOOM_MAX) return ZOOM_MAX * Math.pow(shown / ZOOM_MAX, 1 / 0.35);
+  return shown;
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -79,6 +110,8 @@ class GalleryPlane {
   videoTexture: Texture | null = null;
   videoReady = false;
   videoFrameHandle = 0;
+  /** The browser refused to start the clip (Low Power Mode does); wait for a tap instead of retrying. */
+  videoBlocked = false;
 
   base: Rect = { cx: 0, cy: 0, w: 0, h: 0 };
   rect: Rect = { cx: 0, cy: 0, w: 0, h: 0 };
@@ -91,12 +124,14 @@ class GalleryPlane {
   appearDelay = 0;
   held = false;
   focusWeight = 0;
-  zoom = 1;
+  /** Zoom, and how far the zoomed picture's centre is from the free area's centre, in CSS px. */
+  zoom: Spring = spring(1);
+  panX: Spring = spring();
+  panY: Spring = spring();
   zoomTarget = 1;
-  panX = 0;
-  panY = 0;
   panXTarget = 0;
   panYTarget = 0;
+  viewOmega = ZOOM_OMEGA;
   bend = 0;
   /** Corner radius in CSS px, from the item box. Screen captures have dark window corners to hide. */
   radius = 0;
@@ -126,7 +161,9 @@ class GalleryPlane {
  * The single WebGL surface behind the project gallery. It draws one plane per media item, mirrors
  * each item's in-flow box every frame, bends the column at the screen edges (more while scrolling),
  * and runs focus mode: the chosen plane grows to fill the free part of the screen while the gaps
- * around it open, and zoom and pan happen in its texture coordinates. Renders on demand only.
+ * around it open. In focus mode the column is a pager: `page` says which item is centred, fractions
+ * included, so a finger can hold it anywhere between two items. Zooming grows the plane itself.
+ * Renders on demand only.
  */
 export class GalleryStage {
   private readonly renderer: Renderer;
@@ -147,6 +184,29 @@ export class GalleryStage {
   private width = 1;
   private height = 1;
   private focusIndex: number | null = null;
+  /** 0 = the resting column, 1 = focus mode. */
+  private open: Spring = spring();
+  /** The item in the middle of the screen in focus mode; whole numbers are items. */
+  private page: Spring = spring();
+  private pageTarget = 0;
+  private pageOmega = PAGE_OMEGA;
+  private gesture: "page" | "view" | null = null;
+  /** The item a swipe counts from, and where the column was when the finger caught it. */
+  private gestureOrigin = 0;
+  private gestureStart = 0;
+  private swipe = { since: 0, distance: 0 };
+  private readonly speed = new VelocityTracker();
+  /** Unlimited zoom and pan of the running gesture; the plane shows them with resistance applied. */
+  private grip = { zoom: 1, x: 0, y: 0, focalX: 0, focalY: 0 };
+  private pendingStills: { plane: GalleryPlane; image: HTMLImageElement; swap: boolean }[] = [];
+  private canvasHeight = 1;
+  private overscan = 0;
+  /** Where the canvas starts in the viewport: 0 when fixed, minus the overscan when it scrolls along. */
+  private canvasTop = 0;
+  private chained = false;
+  private slowFrames = 0;
+  private lite = false;
+  private emitted = "";
   private activeLoads = 0;
   private lost = false;
   private attachedAt = 0;
@@ -187,6 +247,7 @@ export class GalleryStage {
         tMap: { value: this.blank },
         tTone: { value: this.blank },
         uViewport: { value: [1, 1] },
+        uCanvas: { value: [1, 0] },
         uRect: { value: [0, 0, 1, 1] },
         uBend: { value: 0 },
         uPersp: { value: 1000 },
@@ -194,8 +255,6 @@ export class GalleryStage {
         uMedia: { value: [1, 1] },
         uLoaded: { value: 0 },
         uAlpha: { value: 0 },
-        uZoom: { value: 1 },
-        uPan: { value: [0, 0] },
         uShift: { value: 0 },
         uRadius: { value: 0 },
         uEdgeFade: { value: 1 },
@@ -221,7 +280,8 @@ export class GalleryStage {
     this.lastScrollY = window.scrollY;
     this.velocity = 0;
     this.attachedAt = performance.now();
-    this.resize();
+    this.canvas.style.display = "block";
+    this.resize(true);
     this.planes = items.map((item, index) => {
       const plane = new GalleryPlane(index, item.el, item.media, options.mobile, this.geometry, this.program);
       plane.appearDelay = options.reducedMotion ? 0 : Math.min(index, 4) * APPEAR_STAGGER_S;
@@ -232,6 +292,7 @@ export class GalleryStage {
       this.loadTone(plane);
       return plane;
     });
+    this.placeCanvas();
     this.canvas.style.visibility = "visible";
     this.emit();
     this.invalidate();
@@ -240,8 +301,15 @@ export class GalleryStage {
   detach() {
     this.planes.forEach((plane) => this.disposePlane(plane));
     this.planes = [];
+    this.pendingStills = [];
     this.focusIndex = null;
-    this.canvas.style.visibility = "hidden";
+    this.gesture = null;
+    snapSpring(this.open, 0);
+    snapSpring(this.page, 0);
+    this.pageTarget = 0;
+    this.setLite(false);
+    /* Out of the layout too: a parked canvas must not make a shorter page scroll past its content. */
+    this.canvas.style.display = "none";
     this.gl.clear(this.gl.COLOR_BUFFER_BIT);
     this.emit();
   }
@@ -293,10 +361,18 @@ export class GalleryStage {
   setFocus(index: number | null) {
     const next = index === null ? null : clamp(index, 0, this.planes.length - 1);
     if (next === this.focusIndex) return;
-    if (this.focusIndex !== null) {
-      this.resetPlaneView(this.planes[this.focusIndex]);
-    }
+    if (this.focusIndex !== null) this.resetPlaneView(this.planes[this.focusIndex]);
+    this.gesture = null;
     this.focusIndex = next;
+    if (next !== null) {
+      this.pageTarget = next;
+      this.pageOmega = PAGE_OMEGA;
+      if (this.open.x < 0.001) snapSpring(this.page, next);
+      const plane = this.planes[next];
+      /* Called from the tap itself, which is when a browser saving power still lets a clip start. */
+      plane.videoBlocked = false;
+      if (plane.isVideo) this.playVideo(plane);
+    }
     this.emit();
     this.invalidate();
   }
@@ -305,47 +381,231 @@ export class GalleryStage {
     return this.focusIndex;
   }
 
-  zoomBy(step: number) {
+  get zoomed() {
     const plane = this.focusedPlane();
-    if (!plane) return;
-    this.zoomTo(plane.zoomTarget + step);
+    return Boolean(plane && (plane.zoomTarget > ZOOM_MIN + 0.01 || plane.zoom.x > ZOOM_MIN + 0.01));
   }
 
-  zoomTo(value: number) {
+  /** Still travelling to an item, or gliding after a pan: a finger can catch it. */
+  get moving() {
     const plane = this.focusedPlane();
-    if (!plane) return;
-    plane.zoomTarget = clamp(value, ZOOM_MIN, ZOOM_MAX);
-    this.clampPan(plane);
-    if (plane.zoomTarget > 1.5) this.loadZoomStill(plane);
-    this.emit();
+    if (!plane) return false;
+    if (Math.abs(this.page.x - this.pageTarget) > 0.02) return true;
+    return this.zoomed && Math.hypot(plane.panX.x - plane.panXTarget, plane.panY.x - plane.panYTarget) > 4;
+  }
+
+  /** Middle of the free part of the screen, from the top of the viewport. */
+  get focusCenter() {
+    const area = this.freeArea();
+    return area.top + area.h / 2;
+  }
+
+  /** The page was scrolled from code under focus mode: not a movement to react to. */
+  skipScroll() {
+    this.lastScrollY = window.scrollY;
+    this.velocity = 0;
     this.invalidate();
   }
 
-  /** Pans the focused plane by a pointer movement in CSS pixels. */
-  panBy(dxPx: number, dyPx: number) {
-    const plane = this.focusedPlane();
-    if (!plane || plane.zoomTarget <= ZOOM_MIN + 0.001) return;
-    const width = Math.max(1, plane.rect.w) * plane.zoomTarget;
-    const height = Math.max(1, plane.rect.h) * plane.zoomTarget;
-    plane.panXTarget -= dxPx / width;
-    plane.panYTarget += dyPx / height;
-    this.clampPan(plane);
-    if (this.options.reducedMotion) {
-      plane.panX = plane.panXTarget;
-      plane.panY = plane.panYTarget;
+  /* Paging: the column follows the finger, then settles on an item. */
+
+  beginPageDrag(since = performance.now()) {
+    if (this.focusIndex === null) return;
+    this.gesture = "page";
+    /* A swipe that catches the column on its way counts from where it was going, so quick swipes add up. */
+    this.gestureOrigin = this.pageTarget;
+    this.gestureStart = this.page.x;
+    this.page.v = 0;
+    this.swipe = { since, distance: 0 };
+    this.speed.reset();
+  }
+
+  dragPage(dy: number, time: number) {
+    if (this.gesture !== "page") return;
+    this.speed.add(0, dy, time);
+    this.swipe.distance += dy;
+    this.page.x -= dy / this.pageLength(dy < 0 ? 1 : -1);
+    this.invalidate();
+  }
+
+  /** Lets go of the column: a flick or a long enough drag moves on by one, anything else returns. */
+  endPageDrag(time: number) {
+    if (this.gesture !== "page") return;
+    this.gesture = null;
+    const speed = this.speed.read(time).y;
+    const moved = this.page.x - this.gestureStart;
+    let target = Math.round(this.page.x);
+    const { since, distance: travel } = this.swipe;
+    const quick = time - since < QUICK_SWIPE_MS && Math.abs(travel) >= QUICK_SWIPE_PX;
+    if (quick || Math.abs(speed) >= FLICK_SPEED) {
+      /* A flick back towards where the drag began is a change of mind, not a step the other way. */
+      const direction = (Math.abs(speed) >= FLICK_SPEED ? speed : travel) < 0 ? 1 : -1;
+      target = this.gestureOrigin + (moved * direction >= 0 ? direction : 0);
+    } else if (Math.abs(moved) >= PAGE_THRESHOLD) {
+      target = this.gestureOrigin + Math.sign(moved) * Math.max(1, Math.round(Math.abs(moved)));
     }
-    this.emit();
+    target = clamp(target, 0, this.planes.length - 1);
+
+    /* Leaves the finger at the finger's speed, but never fast enough to shoot past the item. */
+    const omega = this.options.reducedMotion ? REDUCED_OMEGA : PAGE_OMEGA;
+    const distance = target - this.page.x;
+    const v = -speed / this.pageLength(speed < 0 ? 1 : -1);
+    this.page.v = Math.sign(v) === Math.sign(distance) ? Math.sign(v) * Math.min(Math.abs(v), omega * Math.abs(distance)) : 0;
+    if (target !== this.focusIndex) this.setFocus(target);
+    this.pageTarget = target;
+    this.pageOmega = omega;
     this.invalidate();
+  }
+
+  /** Finger travel, in px, that takes the item under the finger to the next (or previous) one. */
+  private pageLength(direction: 1 | -1) {
+    const last = this.planes.length - 1;
+    const from = direction > 0 ? Math.floor(this.page.x + 1e-4) : Math.ceil(this.page.x - 1e-4) - 1;
+    const lower = clamp(from, 0, Math.max(0, last - 1));
+    const above = this.planes[lower];
+    const below = this.planes[Math.min(last, lower + 1)];
+    if (!above || !below || above === below) return Math.max(1, this.height * 0.6);
+    /* The item the drag started on tracks the finger exactly; the other one gives way around it. */
+    const giving = lower >= this.gestureOrigin ? below : above;
+    return Math.max(1, below.base.cy - above.base.cy + this.pushOf(giving, this.fitRect(giving)));
+  }
+
+  /* Zoom and pan: the picture stays under the fingers, then settles inside its limits. */
+
+  /** Steps the zoom, keeping the given viewport point (or the middle of the picture) in place. */
+  zoomBy(factor: number, x?: number, y?: number) {
+    const plane = this.focusedPlane();
+    if (!plane) return;
+    this.settleView(plane, clamp(plane.zoomTarget * factor, ZOOM_MIN, ZOOM_MAX), x, y);
+  }
+
+  /** Double tap: fills the free area around the tapped point, or goes back to the whole picture. */
+  toggleZoom(x: number, y: number) {
+    const plane = this.focusedPlane();
+    if (!plane) return;
+    if (this.zoomed) {
+      this.settleView(plane, ZOOM_MIN);
+      return;
+    }
+    const fit = this.fitRect(plane);
+    const area = this.freeArea();
+    this.settleView(plane, clamp(Math.max(area.w / fit.w, area.h / fit.h), 2, ZOOM_MAX), x, y);
   }
 
   resetView() {
     const plane = this.focusedPlane();
+    if (plane) this.settleView(plane, ZOOM_MIN);
+  }
+
+  beginView() {
+    const plane = this.focusedPlane();
     if (!plane) return;
-    plane.zoomTarget = 1;
-    plane.panXTarget = 0;
-    plane.panYTarget = 0;
+    if (this.gesture === "page") {
+      this.speed.reset();
+      this.endPageDrag(performance.now());
+    }
+    const focused = this.focusedPlane() ?? plane;
+    this.gesture = "view";
+    this.speed.reset();
+    const zoom = focused.zoom.x;
+    const limit = this.panLimits(focused, zoom);
+    const caught = (value: number, edge: number, size: number) => {
+      const inside = clamp(value, -edge, edge);
+      return inside + unrubber(value - inside, size);
+    };
+    this.grip = {
+      zoom: unrubberZoom(zoom),
+      x: caught(focused.panX.x, limit.x, this.width),
+      y: caught(focused.panY.x, limit.y, this.height),
+      focalX: 0,
+      focalY: 0,
+    };
+    focused.zoom.v = focused.panX.v = focused.panY.v = 0;
+  }
+
+  /**
+   * The fingers' middle moved from one point to another while their spread changed by `scale` (`null`
+   * for one finger). A pinch holds the picture freely; a single finger feels its edges.
+   */
+  moveView(scale: number | null, fromX: number, fromY: number, toX: number, toY: number, time: number) {
+    const plane = this.focusedPlane();
+    if (!plane || this.gesture !== "view") return;
+    this.speed.add(toX - fromX, toY - fromY, time);
+    const fit = this.fitRect(plane);
+    const grip = this.grip;
+    const zoomed = clamp(grip.zoom * (scale ?? 1), 0.2, ZOOM_MAX * 8);
+    const applied = zoomed / grip.zoom;
+    grip.x = toX - fit.cx - (fromX - fit.cx - grip.x) * applied;
+    grip.y = toY - fit.cy - (fromY - fit.cy - grip.y) * applied;
+    grip.zoom = zoomed;
+    grip.focalX = toX - fit.cx;
+    grip.focalY = toY - fit.cy;
+
+    const zoom = rubberZoom(zoomed);
+    const limit = this.panLimits(plane, zoom);
+    const shown = (raw: number, focal: number, edge: number, size: number) => {
+      const anchored = focal - ((focal - raw) / zoomed) * zoom;
+      if (scale !== null) return anchored;
+      const inside = clamp(anchored, -edge, edge);
+      return inside + rubber(anchored - inside, size);
+    };
+    snapSpring(plane.zoom, zoom);
+    snapSpring(plane.panX, shown(grip.x, grip.focalX, limit.x, this.width));
+    snapSpring(plane.panY, shown(grip.y, grip.focalY, limit.y, this.height));
+    plane.zoomTarget = clamp(zoom, ZOOM_MIN, ZOOM_MAX);
+    plane.panXTarget = plane.panX.x;
+    plane.panYTarget = plane.panY.x;
+    if (zoom > 1.2) this.loadZoomStill(plane);
     this.emit();
     this.invalidate();
+  }
+
+  endView(time: number) {
+    const plane = this.focusedPlane();
+    if (!plane || this.gesture !== "view") return;
+    this.gesture = null;
+    const zoom = plane.zoom.x;
+    if (zoom < ZOOM_MIN + 0.03 || zoom > ZOOM_MAX) {
+      const fit = this.fitRect(plane);
+      this.settleView(plane, clamp(zoom < ZOOM_MIN + 0.03 ? ZOOM_MIN : zoom, ZOOM_MIN, ZOOM_MAX), fit.cx + this.grip.focalX, fit.cy + this.grip.focalY);
+      return;
+    }
+    const speed = this.options.reducedMotion ? { x: 0, y: 0 } : this.speed.read(time);
+    const limit = this.panLimits(plane, zoom);
+    plane.zoomTarget = zoom;
+    plane.panX.v = speed.x;
+    plane.panY.v = speed.y;
+    plane.panXTarget = clamp(plane.panX.x + speed.x / GLIDE_OMEGA, -limit.x, limit.x);
+    plane.panYTarget = clamp(plane.panY.x + speed.y / GLIDE_OMEGA, -limit.y, limit.y);
+    /* Outside its edges the picture comes straight back; only a free pan glides. */
+    const inside = Math.abs(plane.panX.x) <= limit.x && Math.abs(plane.panY.x) <= limit.y;
+    if (!inside) plane.panX.v = plane.panY.v = 0;
+    plane.viewOmega = inside ? GLIDE_OMEGA : ZOOM_OMEGA;
+    this.emit();
+    this.invalidate();
+  }
+
+  /** Springs to a zoom level around a viewport point, ending inside the pan limits. */
+  private settleView(plane: GalleryPlane, zoom: number, x?: number, y?: number) {
+    const fit = this.fitRect(plane);
+    const focalX = x === undefined ? 0 : x - fit.cx;
+    const focalY = y === undefined ? 0 : y - fit.cy;
+    const ratio = zoom / plane.zoom.x;
+    const limit = this.panLimits(plane, zoom);
+    plane.zoomTarget = zoom;
+    plane.panXTarget = clamp(focalX - (focalX - plane.panX.x) * ratio, -limit.x, limit.x);
+    plane.panYTarget = clamp(focalY - (focalY - plane.panY.x) * ratio, -limit.y, limit.y);
+    plane.viewOmega = ZOOM_OMEGA;
+    if (zoom > 1.2) this.loadZoomStill(plane);
+    this.emit();
+    this.invalidate();
+  }
+
+  /** How far the zoomed picture may move before its edge comes inside the free area. */
+  private panLimits(plane: GalleryPlane, zoom: number) {
+    const fit = this.fitRect(plane);
+    const area = this.freeArea();
+    return { x: Math.max(0, (fit.w * zoom - area.w) / 2), y: Math.max(0, (fit.h * zoom - area.h) / 2) };
   }
 
   /** Which plane is drawn under a viewport point, using the same bend the shader applies. */
@@ -364,19 +624,12 @@ export class GalleryStage {
     return null;
   }
 
-  /** Screen rect of the focused plane, for pointer gestures. */
-  focusRect() {
-    const plane = this.focusedPlane();
-    if (!plane) return null;
-    return { ...plane.rect };
-  }
-
   viewState(): GalleryViewState {
     const plane = this.focusedPlane();
     return {
       focus: this.focusIndex,
-      zoom: plane?.zoomTarget ?? 1,
-      hasPan: plane ? Math.abs(plane.panXTarget) > 1e-4 || Math.abs(plane.panYTarget) > 1e-4 : false,
+      zoomed: Boolean(plane && plane.zoomTarget > ZOOM_MIN + 0.01),
+      zoomedFull: Boolean(plane && plane.zoomTarget > ZOOM_MAX - 0.01),
     };
   }
 
@@ -414,14 +667,53 @@ export class GalleryStage {
   private tick = (now: number) => {
     this.raf = 0;
     if (this.lost || !this.planes.length) return;
+    if (this.chained) this.watchFrameRate(now - this.lastTime);
     const dt = Math.min(MAX_DT, Math.max(0.001, (now - this.lastTime) / 1000));
     this.lastTime = now;
+    this.placeCanvas();
     const busy = this.update(now, dt);
     this.renderer.render({ scene: this.scene, sort: false, frustumCull: false });
+    this.chained = busy;
     if (busy) {
       this.raf = requestAnimationFrame(this.tick);
     }
   };
+
+  /**
+   * Low Power Mode caps pages at 30 frames, and there is no way to ask about it. When frames that
+   * should follow each other directly keep arriving late, draw less: fewer pixels, one clip, no blur
+   * behind the controls. Stays on until the next gallery, so quality never flickers.
+   */
+  private watchFrameRate(elapsed: number) {
+    if (this.lite || elapsed > 200 || performance.now() - this.attachedAt < FRAME_WATCH_DELAY_MS) return;
+    this.slowFrames = elapsed > SLOW_FRAME_MS ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 1);
+    if (this.slowFrames >= SLOW_FRAMES_TO_LITE) this.setLite(true);
+  }
+
+  private setLite(lite: boolean) {
+    this.slowFrames = 0;
+    if (lite === this.lite) return;
+    this.lite = lite;
+    document.documentElement.toggleAttribute(LITE_ROOT_ATTRIBUTE, lite);
+    if (this.planes.length) this.resize(true);
+  }
+
+  /**
+   * On touch screens the browser scrolls the page by itself and tells us afterwards. A fixed canvas
+   * would trail behind the finger, so there it is part of the page: it scrolls along natively, drawn
+   * a little past both screen edges, and each frame only moves it back over the viewport.
+   */
+  private placeCanvas() {
+    if (!this.overscan) {
+      this.canvasTop = 0;
+      return;
+    }
+    const parent = this.canvas.offsetParent ?? document.body;
+    const parentTop = parent.getBoundingClientRect().top;
+    const pageBottom = document.body.getBoundingClientRect().bottom;
+    this.canvasTop = Math.min(-this.overscan, pageBottom - this.canvasHeight);
+    this.canvas.style.transform = `translate3d(0, ${this.canvasTop - parentTop}px, 0)`;
+  }
 
   private update(now: number, dt: number) {
     let busy = false;
@@ -440,37 +732,50 @@ export class GalleryStage {
     if (!settled(this.bend, bendTarget)) busy = true;
 
     const elapsed = (now - this.attachedAt) / 1000;
-    const focus = this.focusIndex;
+    const last = this.planes.length - 1;
+
+    const openTarget = this.focusIndex === null ? 0 : 1;
+    if (reduced) snapSpring(this.open, openTarget);
+    else if (stepSpring(this.open, openTarget, OPEN_OMEGA, dt)) busy = true;
+    if (this.gesture !== "page") {
+      if (reduced && this.pageOmega !== REDUCED_OMEGA) snapSpring(this.page, this.pageTarget);
+      else if (stepSpring(this.page, this.pageTarget, this.pageOmega, dt)) busy = true;
+    }
+    const page = clamp(this.page.x, 0, last);
 
     /* Rest rects first: every plane mirrors its in-flow box. */
     for (const plane of this.planes) {
       const box = plane.el.getBoundingClientRect();
       plane.base = { cx: box.left + box.width / 2, cy: box.top + box.height / 2, w: box.width, h: box.height };
-      const target = focus === plane.index ? 1 : 0;
-      plane.focusWeight = reduced ? target : damp(plane.focusWeight, target, 8, dt);
-      if (!settled(plane.focusWeight, target, 0.001)) busy = true;
-      else plane.focusWeight = target;
+      plane.focusWeight = this.open.x * Math.max(0, 1 - Math.abs(page - plane.index));
+      if (this.stepView(plane, dt)) busy = true;
     }
 
+    /* From here on only fades can keep frames coming, and those hide a late frame. */
+    const moving = busy;
     const fitRects = this.planes.map((plane) => this.fitRect(plane));
+
+    /* Past the first or last item the whole column gives a little, then comes back. */
+    const pastEnd = this.page.x - page;
+    const pull = pastEnd === 0 ? 0 : -rubber(pastEnd * this.pageLength(pastEnd > 0 ? 1 : -1), this.height) * this.open.x;
 
     for (const plane of this.planes) {
       const { base } = plane;
       const fit = fitRects[plane.index];
       const w = plane.focusWeight;
       const rect: Rect = {
-        cx: base.cx + (fit.cx - base.cx) * w,
-        cy: base.cy + (fit.cy - base.cy) * w,
-        w: base.w + (fit.w - base.w) * w,
-        h: base.h + (fit.h - base.h) * w,
+        cx: base.cx + (fit.cx + plane.panX.x - base.cx) * w,
+        cy: base.cy + (fit.cy + plane.panY.x - base.cy) * w + pull,
+        w: base.w + (fit.w * plane.zoom.x - base.w) * w,
+        h: base.h + (fit.h * plane.zoom.x - base.h) * w,
       };
 
       /* The gaps open around whichever plane is (becoming) focused, and the column moves with it. */
       for (const other of this.planes) {
-        if (other === plane || other.focusWeight < 0.001) continue;
+        if (other === plane || other.focusWeight < 0.0001) continue;
         const otherFit = fitRects[other.index];
-        const push = (Math.max(0, otherFit.h - other.base.h) / 2 + this.height * FOCUS_GAP_RATIO) * other.focusWeight;
-        rect.cy += (otherFit.cy - other.base.cy) * other.focusWeight + (plane.index < other.index ? -push : push);
+        const push = this.pushOf(other, otherFit);
+        rect.cy += (otherFit.cy + other.panY.x - other.base.cy + (plane.index < other.index ? -push : push)) * other.focusWeight;
       }
 
       /* Entrance: fade and rise, staggered, once the plane has something to show. */
@@ -488,13 +793,6 @@ export class GalleryStage {
       if (!settled(plane.loaded, loadedTarget, 0.002)) busy = true;
       else plane.loaded = loadedTarget;
 
-      plane.zoom = reduced ? plane.zoomTarget : damp(plane.zoom, plane.zoomTarget, 12, dt);
-      plane.panX = reduced ? plane.panXTarget : damp(plane.panX, plane.panXTarget, 14, dt);
-      plane.panY = reduced ? plane.panYTarget : damp(plane.panY, plane.panYTarget, 14, dt);
-      if (!settled(plane.zoom, plane.zoomTarget) || !settled(plane.panX, plane.panXTarget) || !settled(plane.panY, plane.panYTarget)) {
-        busy = true;
-      }
-
       plane.bend = this.bend * (1 - plane.focusWeight);
       plane.rect = rect;
 
@@ -504,8 +802,28 @@ export class GalleryStage {
     }
 
     this.manageTextures();
+    if (this.uploadStills(moving)) busy = true;
     if (this.manageVideos()) busy = true;
     return busy;
+  }
+
+  /** How much further than its rest gap a neighbour sits from an opened plane, in px. */
+  private pushOf(plane: GalleryPlane, fit: Rect) {
+    return (fit.h * plane.zoom.x - plane.base.h) / 2 + this.height * FOCUS_GAP_RATIO;
+  }
+
+  private stepView(plane: GalleryPlane, dt: number) {
+    if (this.gesture === "view" && plane.index === this.focusIndex) return false;
+    if (this.options.reducedMotion) {
+      snapSpring(plane.zoom, plane.zoomTarget);
+      snapSpring(plane.panX, plane.panXTarget);
+      snapSpring(plane.panY, plane.panYTarget);
+      return false;
+    }
+    const zooming = stepSpring(plane.zoom, plane.zoomTarget, ZOOM_OMEGA, dt);
+    const panningX = stepSpring(plane.panX, plane.panXTarget, plane.viewOmega, dt, 0.05);
+    const panningY = stepSpring(plane.panY, plane.panYTarget, plane.viewOmega, dt, 0.05);
+    return zooming || panningX || panningY;
   }
 
   private applyUniforms(plane: GalleryPlane) {
@@ -514,6 +832,7 @@ export class GalleryStage {
     uniforms.tMap.value = texture ?? this.blank;
     uniforms.tTone.value = plane.tone ?? this.blank;
     uniforms.uViewport.value = [this.width, this.height];
+    uniforms.uCanvas.value = [this.canvasHeight, this.canvasTop];
     uniforms.uRect.value = [plane.rect.cx, plane.rect.cy, plane.rect.w, plane.rect.h];
     uniforms.uBend.value = plane.bend;
     uniforms.uPersp.value = this.height * 1.25;
@@ -521,26 +840,27 @@ export class GalleryStage {
     uniforms.uMedia.value = [plane.asset.width, plane.asset.height];
     uniforms.uLoaded.value = texture ? plane.loaded : 0;
     uniforms.uAlpha.value = plane.alpha;
-    uniforms.uZoom.value = plane.zoom;
-    uniforms.uPan.value = [plane.panX, plane.panY];
     uniforms.uShift.value = Math.min(1, Math.abs(this.velocity) / 2600) * (1 - plane.focusWeight);
     uniforms.uRadius.value = Math.min(plane.radius, plane.rect.w / 2, plane.rect.h / 2);
     uniforms.uEdgeFade.value = this.options.reducedMotion ? 0 : 1 - plane.focusWeight;
   }
 
+  private freeArea() {
+    const { top, bottom, side } = this.insets;
+    return { w: Math.max(1, this.width - side * 2), h: Math.max(1, this.height - top - bottom), top };
+  }
+
   /** Where a plane sits when focused: contained in the free part of the screen, centred in it. */
   private fitRect(plane: GalleryPlane): Rect {
-    const { top, bottom, side } = this.insets;
-    const availableW = Math.max(1, this.width - side * 2);
-    const availableH = Math.max(1, this.height - top - bottom);
+    const area = this.freeArea();
     const aspect = plane.mediaAspect;
-    let w = availableW;
+    let w = area.w;
     let h = w / aspect;
-    if (h > availableH) {
-      h = availableH;
+    if (h > area.h) {
+      h = area.h;
       w = h * aspect;
     }
-    return { cx: this.width / 2, cy: top + availableH / 2, w, h };
+    return { cx: this.width / 2, cy: area.top + area.h / 2, w, h };
   }
 
   /** Forward-projects a CSS-pixel point the way the vertex shader does. */
@@ -559,21 +879,20 @@ export class GalleryStage {
     return this.focusIndex === null ? null : this.planes[this.focusIndex] ?? null;
   }
 
-  private clampPan(plane: GalleryPlane) {
-    const limit = 0.5 - 0.5 / Math.max(1, plane.zoomTarget);
-    plane.panXTarget = clamp(plane.panXTarget, -limit, limit);
-    plane.panYTarget = clamp(plane.panYTarget, -limit, limit);
-  }
-
   private resetPlaneView(plane: GalleryPlane | undefined) {
     if (!plane) return;
-    plane.zoomTarget = 1;
+    plane.zoomTarget = ZOOM_MIN;
     plane.panXTarget = 0;
     plane.panYTarget = 0;
+    plane.viewOmega = ZOOM_OMEGA;
   }
 
+  /** Tells React only what it renders, and only when that changes: never once per finger move. */
   private emit() {
     const state = this.viewState();
+    const key = `${state.focus}|${state.zoomed}|${state.zoomedFull}`;
+    if (key === this.emitted) return;
+    this.emitted = key;
     this.listeners.forEach((listener) => listener(state));
   }
 
@@ -633,12 +952,7 @@ export class GalleryStage {
         .catch(() => loadImage(src))
         .then((image) => {
           if (!this.planes.includes(plane) || plane.stillState !== "loading") return;
-          plane.still = this.createStillTexture(image);
-          plane.stillWidth = image.naturalWidth;
-          plane.stillState = "ready";
-          if (plane.index === 0 || plane.index === this.focusIndex) {
-            this.readyListeners.forEach((listener) => listener(plane.index));
-          }
+          this.pendingStills.push({ plane, image, swap: false });
         })
         .catch(() => {
           if (plane.stillState === "loading") plane.stillState = "none";
@@ -660,7 +974,33 @@ export class GalleryStage {
     }
   }
 
-  /** Past 1.5x the slider texture goes soft; swap in the original file for the focused plane. */
+  /**
+   * Sending a picture to the GPU blocks the page for a moment, so it happens one picture per frame,
+   * and in the middle of a movement only for a picture that is on screen, or about to be. The sharp
+   * version of a zoomed picture goes first once nothing moves: it is what the visitor is looking at.
+   */
+  private uploadStills(moving: boolean) {
+    if (!this.pendingStills.length) return false;
+    const calm = !moving && !this.gesture;
+    const sharp = calm ? this.pendingStills.findIndex(({ swap }) => swap) : -1;
+    const next = sharp >= 0 ? sharp : this.pendingStills.findIndex(({ plane, swap }) => calm || (!swap && plane.distance < 0.4));
+    if (next < 0) return false;
+    const [{ plane, image, swap }] = this.pendingStills.splice(next, 1);
+    if (!this.planes.includes(plane) || plane.stillState === "none") return true;
+    const previous = plane.still;
+    plane.still = this.createStillTexture(image);
+    plane.still.update();
+    plane.stillWidth = image.naturalWidth;
+    plane.stillState = "ready";
+    if (swap) plane.zoomStillState = "ready";
+    this.releaseTexture(previous);
+    if (!swap && (plane.index === 0 || plane.index === this.focusIndex)) {
+      this.readyListeners.forEach((listener) => listener(plane.index));
+    }
+    return true;
+  }
+
+  /** Zoomed in, the slider texture goes soft; swap in the original file for the focused plane. */
   private loadZoomStill(plane: GalleryPlane) {
     if (plane.zoomStillState !== "none" || plane.isVideo) return;
     const src = galleryStillSrc(plane.media, plane.asset);
@@ -672,12 +1012,7 @@ export class GalleryStage {
           plane.zoomStillState = "ready";
           return;
         }
-        const previous = plane.still;
-        plane.still = this.createStillTexture(image);
-        plane.stillWidth = image.naturalWidth;
-        plane.stillState = "ready";
-        plane.zoomStillState = "ready";
-        this.releaseTexture(previous);
+        this.pendingStills.push({ plane, image, swap: true });
         this.invalidate();
       })
       .catch(() => {
@@ -710,14 +1045,16 @@ export class GalleryStage {
 
   /** Plays at most two clips (the focused or most central ones); every other clip shows its poster. */
   private manageVideos() {
+    const limit = document.hidden ? 0 : this.lite || this.focusIndex !== null ? 1 : MAX_PLAYING_VIDEOS;
     const candidates = this.planes
       .filter((plane) => plane.isVideo && plane.distance === 0 && plane.alpha > 0.05)
+      .filter((plane) => this.focusIndex === null || plane.index === this.focusIndex)
       .sort((a, b) => {
         if (a.index === this.focusIndex) return -1;
         if (b.index === this.focusIndex) return 1;
         return Math.abs(a.rect.cy - this.height / 2) - Math.abs(b.rect.cy - this.height / 2);
       })
-      .slice(0, document.hidden ? 0 : MAX_PLAYING_VIDEOS);
+      .slice(0, limit);
 
     let needsFrames = false;
     for (const plane of this.planes) {
@@ -781,8 +1118,10 @@ export class GalleryStage {
       }
     }
 
-    if (plane.video.paused) {
-      plane.video.play().catch(() => undefined);
+    if (plane.video.paused && !plane.videoBlocked) {
+      plane.video.play().catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "NotAllowedError") plane.videoBlocked = true;
+      });
     }
   }
 
@@ -800,6 +1139,7 @@ export class GalleryStage {
     plane.videoTexture = null;
     plane.videoReady = false;
     plane.videoFrameHandle = 0;
+    plane.videoBlocked = false;
   }
 
   /* ----------------------------------------------------------------------------------------------
@@ -817,19 +1157,33 @@ export class GalleryStage {
   }
 
   private handleResize = () => {
+    if (!this.planes.length) return;
     this.resize();
     this.invalidate();
   };
 
-  /** The canvas is fixed to the viewport (scrollbar excluded); OGL writes the CSS size inline. */
-  private resize() {
+  /**
+   * Covers the viewport (scrollbar excluded); OGL writes the CSS size inline. On touch screens the
+   * browser bars slide in and out while scrolling: the canvas is made for the tallest viewport once,
+   * instead of being rebuilt on every step of that.
+   */
+  private resize(force = false) {
     const width = Math.max(1, document.documentElement.clientWidth);
     const height = Math.max(1, window.innerHeight);
-    const dpr = Math.min(window.devicePixelRatio || 1, this.options.mobile ? 2 : 1.75);
+    const touch = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+    const overscan = touch ? Math.round(height * TOUCH_OVERSCAN) : 0;
+    const fits = touch && this.overscan > 0 && width === this.width && height + this.overscan * 2 <= this.canvasHeight + 1;
     this.width = width;
     this.height = height;
-    this.renderer.dpr = dpr;
-    this.renderer.setSize(width, height);
+    if (fits && !force) return;
+
+    this.overscan = overscan;
+    Object.assign(this.canvas.style, touch ? { position: "absolute", inset: "0 auto auto 0" } : { position: "", inset: "", transform: "" });
+    this.canvas.style.height = "100lvh";
+    this.canvasHeight = touch ? Math.max(height, this.canvas.offsetHeight) + overscan * 2 : height;
+    const finest = this.options.mobile ? 2 : 1.75;
+    this.renderer.dpr = Math.min(window.devicePixelRatio || 1, this.lite ? Math.min(1.5, finest) : finest);
+    this.renderer.setSize(width, this.canvasHeight);
   }
 
   private handleVisibility = () => {

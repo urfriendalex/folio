@@ -2,13 +2,17 @@
  * One program draws every gallery plane. Planes are laid out in CSS pixels (y down, from the top of
  * the viewport), then bent away from the viewer by their screen height and projected with a simple
  * perspective divide, so the column curls back at the top and bottom of the screen and stays flat
- * through the middle. GLSL ES 1.0 so the same source runs on a WebGL 1 fallback context.
+ * through the middle. The canvas can be taller than the viewport (touch screens draw past both edges),
+ * so the bend is worked out in viewport pixels and only then placed on the canvas. GLSL ES 1.0 so the
+ * same source runs on a WebGL 1 fallback context.
  */
 export const GALLERY_VERTEX = /* glsl */ `
 attribute vec3 position;
 attribute vec2 uv;
 
 uniform vec2 uViewport;
+/* Canvas height, and where its top edge sits in the viewport. */
+uniform vec2 uCanvas;
 uniform vec4 uRect;
 uniform float uBend;
 uniform float uPersp;
@@ -23,7 +27,8 @@ void main() {
   float ny = clamp(centered.y / halfViewport.y, -1.8, 1.8);
   float depth = uBend * ny * ny * halfViewport.y;
   float scale = uPersp / (uPersp + depth);
-  gl_Position = vec4(centered * scale / halfViewport, 0.0, 1.0);
+  float y = halfViewport.y - centered.y * scale - uCanvas.y;
+  gl_Position = vec4(centered.x * scale / halfViewport.x, 1.0 - 2.0 * y / uCanvas.x, 0.0, 1.0);
   vUv = uv;
   vScreenY = ny * scale;
 }
@@ -38,8 +43,6 @@ uniform vec2 uPlane;
 uniform vec2 uMedia;
 uniform float uLoaded;
 uniform float uAlpha;
-uniform float uZoom;
-uniform vec2 uPan;
 uniform float uShift;
 uniform float uRadius;
 uniform float uEdgeFade;
@@ -62,20 +65,22 @@ float hash(vec2 p) {
 
 void main() {
   vec2 uv = coverUv(vUv);
-  uv = (uv - 0.5) / uZoom + 0.5 + uPan;
 
-  float shift = uShift * 0.006;
-  vec3 real = vec3(
-    texture2D(tMap, uv + vec2(0.0, shift)).r,
-    texture2D(tMap, uv).g,
-    texture2D(tMap, uv - vec2(0.0, shift)).b
-  );
-  vec3 tone = texture2D(tTone, uv).rgb;
+  /* A settled picture is one texture read; the extra ones only run while they show. */
+  vec3 color = texture2D(tMap, uv).rgb;
+  if (uShift > 0.001) {
+    float shift = uShift * 0.006;
+    color.r = texture2D(tMap, uv + vec2(0.0, shift)).r;
+    color.b = texture2D(tMap, uv - vec2(0.0, shift)).b;
+  }
 
   /* Dissolve from the 4x4 tone to the real still in coarse cells, so nothing pops in. */
-  float noise = hash(floor(vUv * vec2(24.0, 24.0 * uPlane.y / max(uPlane.x, 1.0))));
-  float reveal = smoothstep(noise - 0.2, noise + 0.2, uLoaded * 1.4 - 0.2);
-  vec3 color = mix(tone, real, reveal);
+  if (uLoaded < 1.0) {
+    vec3 tone = texture2D(tTone, uv).rgb;
+    float noise = hash(floor(vUv * vec2(24.0, 24.0 * uPlane.y / max(uPlane.x, 1.0))));
+    float reveal = smoothstep(noise - 0.2, noise + 0.2, uLoaded * 1.4 - 0.2);
+    color = mix(tone, color, reveal);
+  }
 
   vec2 local = (vUv - 0.5) * uPlane;
   vec2 q = abs(local) - uPlane * 0.5 + uRadius;
