@@ -108,7 +108,8 @@ float hash(vec2 p) {
 }
 
 void main() {
-  vec2 uv = coverUv(vUv);
+  /* Textures are stored top row first, as pictures come: turning them over on upload costs time. */
+  vec2 uv = coverUv(vec2(vUv.x, 1.0 - vUv.y));
   vec3 color = media(uv);
 
   /* Dissolve from the 4x4 tone to the real still in coarse cells, so nothing pops in. */

@@ -3,6 +3,7 @@ import type { ProjectMediaAsset, ProjectMediaSlot } from "@/content/projects/typ
 import { getGalleryCanvas } from "./canvasRegistry";
 import { bendEdge, DEFAULT_EDGE, EDGE_STYLES, type EdgeStyle } from "./edges";
 import { galleryAsset, galleryStillSrc, optimizedImageUrl } from "./media";
+import { discardPicture, loadImage, loadPicture, type Picture } from "./pictures";
 import { clamp, rubber, snapSpring, spring, stepSpring, unrubber, VelocityTracker, type Spring } from "./physics";
 import { GALLERY_FRAGMENT, GALLERY_VERTEX } from "./shaders";
 
@@ -42,8 +43,8 @@ const APPEAR_RISE_PX = 56;
 const APPEAR_STAGGER_S = 0.07;
 const FOCUS_GAP_RATIO = 0.08;
 /** Spring speeds (1/s): opening and closing, stepping between items, zoom settling, a pan gliding out. */
-const OPEN_OMEGA = 13;
-const PAGE_OMEGA = 13;
+const OPEN_OMEGA = 16;
+const PAGE_OMEGA = 17;
 const ZOOM_OMEGA = 17;
 const GLIDE_OMEGA = 6;
 /** Panning by wheel follows this closely; one notch of a mouse wheel is a jump and gets `ZOOM_OMEGA`. */
@@ -64,6 +65,8 @@ const EDGE_PX = 2;
 const NEAR_EDGE_RATIO = 0.12;
 /** Closer than this to the item it travels to, the column counts as arrived. */
 const CATCH_DISTANCE = 0.15;
+/** Closer than this to where it is going, an opening item or the column looks at rest. */
+const TRAVEL_REST = 0.02;
 /** A jump to a far item only shows this many items going by; all of them would be a flicker. */
 const JUMP_ITEMS = 3;
 /** How far past the screen edges touch devices draw, as a share of the viewport height. */
@@ -75,6 +78,8 @@ const STRAINED_FRAME_MS = 45;
 const SLOW_FRAMES_TO_ACT = 20;
 /** Most pixels the canvas may have. Below that it matches the screen exactly, like any image on the page. */
 const MAX_CANVAS_PIXELS = { mobile: 7_000_000, desktop: 16_000_000 };
+/** Strips of a picture sent to the GPU per frame: while something moves, and while nothing does. */
+const STRIPS_PER_FRAME = { moving: 1, calm: 3 };
 /** Pixels per CSS pixel on a device that cannot keep up. */
 const STRAINED_DPR = { mobile: 2, desktop: 1.5 };
 /** An image this close to the wanted width is as good; the next size up would only cost memory. */
@@ -103,21 +108,6 @@ function unrubberZoom(shown: number) {
   return shown;
 }
 
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.decoding = "async";
-    image.onload = () => {
-      image
-        .decode()
-        .catch(() => undefined)
-        .then(() => resolve(image));
-    };
-    image.onerror = () => reject(new Error(`Gallery texture failed: ${src}`));
-    image.src = src;
-  });
-}
-
 class GalleryPlane {
   readonly asset: ProjectMediaAsset;
   readonly mesh: Mesh;
@@ -130,6 +120,8 @@ class GalleryPlane {
   videoTexture: Texture | null = null;
   videoReady = false;
   videoFrameHandle = 0;
+  /** The clip has moved on since its picture was last sent to the GPU. */
+  videoStale = false;
   /** The browser refused to start the clip (Low Power Mode does); wait for a tap instead of retrying. */
   videoBlocked = false;
 
@@ -176,6 +168,9 @@ class GalleryPlane {
     return this.asset.width / Math.max(1, this.asset.height);
   }
 }
+
+/** A loaded picture on its way to the GPU. `row`: how much of it is there already. */
+type StillUpload = { plane: GalleryPlane; picture: Picture; swap: boolean; texture: Texture | null; row: number };
 
 /**
  * The single WebGL surface behind the project gallery. It draws one plane per media item, mirrors
@@ -225,7 +220,7 @@ export class GalleryStage {
   private startedNearEdge = { top: false, bottom: false };
   /** Which way the gesture has been going lately, to tell a pull down from a sideways pan. */
   private drift = { x: 0, y: 0 };
-  private pendingStills: { plane: GalleryPlane; image: HTMLImageElement; swap: boolean }[] = [];
+  private pendingStills: StillUpload[] = [];
   private canvasHeight = 1;
   private overscan = 0;
   /** Where the canvas starts in the viewport: 0 when fixed, minus the overscan when it scrolls along. */
@@ -244,6 +239,8 @@ export class GalleryStage {
   private readyListeners = new Set<(index: number) => void>();
   private pageListeners = new Set<() => void>();
   private toldPage = 0;
+  /** The clip whose picture was sent last, so that two playing at once take turns. */
+  private lastRefreshed = -1;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = new Renderer({
@@ -266,6 +263,7 @@ export class GalleryStage {
       height: 1,
       generateMipmaps: false,
       minFilter: this.gl.LINEAR,
+      flipY: false,
     });
     this.program = new Program(this.gl, {
       vertex: GALLERY_VERTEX,
@@ -333,6 +331,7 @@ export class GalleryStage {
   detach() {
     this.planes.forEach((plane) => this.disposePlane(plane));
     this.planes = [];
+    this.pendingStills.forEach((upload) => this.dropUpload(upload));
     this.pendingStills = [];
     this.focusIndex = null;
     this.gesture = null;
@@ -876,13 +875,13 @@ export class GalleryStage {
     const scrollY = window.scrollY;
     const rawVelocity = (scrollY - this.lastScrollY) / dt;
     this.lastScrollY = scrollY;
-    this.velocity = damp(this.velocity, reduced ? 0 : rawVelocity, 9, dt);
+    this.velocity = damp(this.velocity, reduced ? 0 : rawVelocity, 14, dt);
     if (Math.abs(this.velocity) < 2) this.velocity = 0;
     else busy = true;
 
     const speed = Math.min(1, Math.abs(this.velocity) / 3200);
     const bendTarget = this.bendBase + (reduced ? 0 : speed * (this.options.mobile ? 0.18 : 0.32));
-    this.bend = damp(this.bend, bendTarget, 7, dt);
+    this.bend = damp(this.bend, bendTarget, 12, dt);
     if (!settled(this.bend, bendTarget)) busy = true;
 
     const elapsed = (now - this.attachedAt) / 1000;
@@ -960,9 +959,10 @@ export class GalleryStage {
     }
 
     this.manageTextures();
-    if (this.uploadStills(moving)) busy = true;
+    const uploading = this.uploadStills(moving);
     if (this.manageVideos()) busy = true;
-    return busy;
+    if (this.refreshVideos(uploading)) busy = true;
+    return busy || uploading;
   }
 
   /** How much further than its rest gap a neighbour sits from an opened plane, in px. */
@@ -1085,6 +1085,7 @@ export class GalleryStage {
           generateMipmaps: false,
           minFilter: this.gl.LINEAR,
           magFilter: this.gl.LINEAR,
+          flipY: false,
         });
         this.invalidate();
       })
@@ -1119,11 +1120,12 @@ export class GalleryStage {
       plane.stillState = "loading";
       this.activeLoads += 1;
       const width = this.stillWidthFor(plane);
-      loadImage(optimizedImageUrl(src, width))
-        .catch(() => loadImage(src))
-        .then((image) => {
-          if (!this.planes.includes(plane) || plane.stillState !== "loading") return;
-          this.pendingStills.push({ plane, image, swap: false });
+      const inStrips = this.renderer.isWebgl2;
+      loadPicture(optimizedImageUrl(src, width), inStrips)
+        .catch(() => loadPicture(src, inStrips))
+        .then((picture) => {
+          if (!this.planes.includes(plane) || plane.stillState !== "loading") discardPicture(picture);
+          else this.pendingStills.push({ plane, picture, swap: false, texture: null, row: 0 });
         })
         .catch(() => {
           if (plane.stillState === "loading") plane.stillState = "none";
@@ -1146,22 +1148,44 @@ export class GalleryStage {
   }
 
   /**
-   * Sending a picture to the GPU blocks the page for a moment, so it happens one picture per frame,
-   * and in the middle of a movement only for a picture that is on screen, or about to be. The sharp
-   * version of a zoomed picture goes first once nothing moves: it is what the visitor is looking at.
+   * Sends waiting pictures to the GPU, a few strips per frame so that no frame is late for it. The sharp
+   * version of a zoomed picture waits until nothing moves and then goes first: it is what the visitor is
+   * looking at. A picture shows once all of it is there.
    */
   private uploadStills(moving: boolean) {
     if (!this.pendingStills.length) return false;
     const calm = !moving && !this.gesture;
     const sharp = calm ? this.pendingStills.findIndex(({ swap }) => swap) : -1;
-    const next = sharp >= 0 ? sharp : this.pendingStills.findIndex(({ plane, swap }) => calm || (!swap && plane.distance < 0.4));
+    const next = sharp >= 0 ? sharp : this.pendingStills.findIndex(({ swap }) => !swap);
     if (next < 0) return false;
-    const [{ plane, image, swap }] = this.pendingStills.splice(next, 1);
-    if (!this.planes.includes(plane) || plane.stillState === "none") return true;
+    const upload = this.pendingStills[next];
+    const { plane, picture, swap } = upload;
+    if (!this.planes.includes(plane) || plane.stillState === "none") {
+      this.pendingStills.splice(next, 1);
+      this.dropUpload(upload);
+      return true;
+    }
+    upload.texture ??= this.createStillTexture(picture);
+    if ("strips" in picture) {
+      const { gl } = this;
+      upload.texture.update();
+      upload.texture.bind();
+      for (let sent = 0; picture.strips.length && sent < STRIPS_PER_FRAME[calm ? "calm" : "moving"]; sent += 1) {
+        const strip = picture.strips.shift()!;
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, upload.row, gl.RGBA, gl.UNSIGNED_BYTE, strip);
+        upload.row += strip.height;
+        strip.close();
+      }
+      if (picture.strips.length) return true;
+      gl.generateMipmap(gl.TEXTURE_2D);
+    } else {
+      upload.texture.update();
+    }
+
+    this.pendingStills.splice(next, 1);
     const previous = plane.still;
-    plane.still = this.createStillTexture(image);
-    plane.still.update();
-    plane.stillWidth = image.naturalWidth;
+    plane.still = upload.texture;
+    plane.stillWidth = picture.width;
     plane.stillState = "ready";
     if (swap) plane.zoomStillState = "ready";
     this.releaseTexture(previous);
@@ -1171,19 +1195,25 @@ export class GalleryStage {
     return true;
   }
 
+  private dropUpload({ picture, texture }: StillUpload) {
+    discardPicture(picture);
+    this.releaseTexture(texture);
+  }
+
   /** Zoomed in, the slider texture goes soft; swap in the original file for the focused plane. */
   private loadZoomStill(plane: GalleryPlane) {
     if (plane.zoomStillState !== "none" || plane.isVideo) return;
     const src = galleryStillSrc(plane.media, plane.asset);
     if (!src) return;
     plane.zoomStillState = "loading";
-    loadImage(src)
-      .then((image) => {
-        if (!this.planes.includes(plane) || image.naturalWidth <= plane.stillWidth) {
+    loadPicture(src, this.renderer.isWebgl2)
+      .then((picture) => {
+        if (!this.planes.includes(plane) || picture.width <= plane.stillWidth) {
           plane.zoomStillState = "ready";
+          discardPicture(picture);
           return;
         }
-        this.pendingStills.push({ plane, image, swap: true });
+        this.pendingStills.push({ plane, picture, swap: true, texture: null, row: 0 });
         this.invalidate();
       })
       .catch(() => {
@@ -1191,17 +1221,18 @@ export class GalleryStage {
       });
   }
 
-  private createStillTexture(image: HTMLImageElement) {
-    const isWebgl2 = this.renderer.isWebgl2;
+  /** Of a picture in strips it only makes the room; the strips follow. */
+  private createStillTexture(picture: Picture) {
     const pot = (n: number) => (n & (n - 1)) === 0;
-    const mipmaps = isWebgl2 || (pot(image.naturalWidth) && pot(image.naturalHeight));
+    const { width, height } = picture;
+    const mipmaps = this.renderer.isWebgl2 || (pot(width) && pot(height));
     return new Texture(this.gl, {
-      image,
-      generateMipmaps: mipmaps,
+      ...("image" in picture ? { image: picture.image, generateMipmaps: mipmaps } : { width, height, generateMipmaps: false }),
       minFilter: mipmaps ? this.gl.LINEAR_MIPMAP_LINEAR : this.gl.LINEAR,
       magFilter: this.gl.LINEAR,
       wrapS: this.gl.CLAMP_TO_EDGE,
       wrapT: this.gl.CLAMP_TO_EDGE,
+      flipY: false,
     });
   }
 
@@ -1233,7 +1264,7 @@ export class GalleryStage {
       if (candidates.includes(plane)) {
         this.playVideo(plane);
         if (plane.video && !plane.video.paused && !("requestVideoFrameCallback" in plane.video)) {
-          if (plane.videoTexture) plane.videoTexture.needsUpdate = true;
+          plane.videoStale = true;
           needsFrames = true;
         }
       } else if (plane.video) {
@@ -1242,6 +1273,29 @@ export class GalleryStage {
       }
     }
     return needsFrames;
+  }
+
+  /**
+   * Safari takes most of a 120 Hz frame to copy one picture of a clip. So it is one clip per frame, none
+   * along with a strip of a still, and none while an item opens or the column travels to the next one: a
+   * clip that rests for that moment goes unnoticed, a movement that stutters does not. Returns whether a
+   * picture is still waiting.
+   */
+  private refreshVideos(uploading: boolean) {
+    const stale = this.planes.filter((plane) => plane.videoStale && plane.videoTexture && plane.mesh.visible);
+    if (!stale.length) return false;
+    const opening = Math.abs(this.open.x - (this.focusIndex === null ? 0 : 1)) > TRAVEL_REST;
+    const stepping = this.focusIndex !== null && !this.gesture && Math.abs(this.page.x - this.pageTarget) > TRAVEL_REST;
+    if (uploading || opening || stepping) return true;
+    const next = stale.reduce((a, b) => (a.distance < b.distance || (a.distance === b.distance && a.index !== this.lastRefreshed) ? a : b));
+    next.videoStale = false;
+    next.videoTexture!.needsUpdate = true;
+    this.lastRefreshed = next.index;
+    if (!next.videoReady) {
+      next.videoReady = true;
+      if (next.index === 0 || next.index === this.focusIndex) this.readyListeners.forEach((listener) => listener(next.index));
+    }
+    return stale.length > 1;
   }
 
   private playVideo(plane: GalleryPlane) {
@@ -1263,17 +1317,12 @@ export class GalleryStage {
         magFilter: this.gl.LINEAR,
         wrapS: this.gl.CLAMP_TO_EDGE,
         wrapT: this.gl.CLAMP_TO_EDGE,
+        flipY: false,
       });
 
       const onFrame = () => {
         if (plane.video !== video) return;
-        if (plane.videoTexture) plane.videoTexture.needsUpdate = true;
-        if (!plane.videoReady) {
-          plane.videoReady = true;
-          if (plane.index === 0 || plane.index === this.focusIndex) {
-            this.readyListeners.forEach((listener) => listener(plane.index));
-          }
-        }
+        plane.videoStale = true;
         this.invalidate();
         if ("requestVideoFrameCallback" in video) {
           plane.videoFrameHandle = video.requestVideoFrameCallback(onFrame);
@@ -1309,6 +1358,7 @@ export class GalleryStage {
     plane.video = null;
     plane.videoTexture = null;
     plane.videoReady = false;
+    plane.videoStale = false;
     plane.videoFrameHandle = 0;
     plane.videoBlocked = false;
   }
