@@ -1,8 +1,8 @@
 /**
  * One program draws every gallery plane. Planes are laid out in CSS pixels (y down, from the top of
- * the viewport), then shaped by their screen height: flat through the middle, and curled, rolled,
- * magnified or stretched towards the top and bottom of the screen (`edges.ts` has the same maths and
- * the list of styles, in this order). The canvas can be taller than the viewport (touch screens draw past both edges),
+ * the viewport), then shaped by their screen height: flat through the middle, and curled, magnified or
+ * stretched towards the top and bottom of the screen (`edges.ts` has the same maths and the list of
+ * shapes, in this order). The canvas can be taller than the viewport (touch screens draw past both edges),
  * so the bend is worked out in viewport pixels and only then placed on the canvas. GLSL ES 1.0 so the
  * same source runs on a WebGL 1 fallback context.
  */
@@ -31,17 +31,10 @@ vec3 bendEdge(float ny) {
     return vec3(s, ny * s, c * s);
   }
   if (uEdge < 1.5) {
-    if (a <= 0.45) return vec3(1.0, ny, a);
-    float radius = 0.62 / sqrt(uBend / 0.22);
-    float angle = min((a - 0.45) / radius, 1.5707963);
-    float s = 2.5 / (2.5 + radius * (1.0 - cos(angle)));
-    return vec3(s, sign(ny) * (0.45 + radius * sin(angle)) * s, 0.92 + (angle - 0.8) * 0.43);
-  }
-  if (uEdge < 2.5) {
     float s = 2.5 / (2.5 - min(1.3 * uBend * c * c, 0.9));
     return vec3(s, ny * s, a);
   }
-  if (uEdge < 3.5) {
+  if (uEdge < 2.5) {
     float pull = 1.5 * uBend * c * c;
     return vec3(1.0 - min(0.3 * pull, 0.4), ny * (1.0 + pull), a);
   }

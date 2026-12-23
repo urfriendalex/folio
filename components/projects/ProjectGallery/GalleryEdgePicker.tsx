@@ -5,7 +5,7 @@ import { DEFAULT_EDGE, EDGE_STYLES, isEdgeStyle, type EdgeStyle } from "@/lib/ga
 import type { GalleryStage } from "@/lib/gallery/stage";
 import styles from "./GalleryEdgePicker.module.scss";
 
-const STORAGE_KEY = "gallery-edge";
+const STORAGE_KEY = "gallery-edge-2";
 
 function storedEdge(): EdgeStyle {
   try {

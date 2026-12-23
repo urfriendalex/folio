@@ -1,7 +1,7 @@
 import { Mesh, Plane, Program, Renderer, Texture, Transform } from "ogl";
 import type { ProjectMediaAsset, ProjectMediaSlot } from "@/content/projects/types";
 import { getGalleryCanvas } from "./canvasRegistry";
-import { bendEdge, DEFAULT_EDGE, EDGE_STYLES, type EdgeStyle } from "./edges";
+import { bendEdge, DEFAULT_EDGE, edgeBend, edgeShapeIndex, type EdgeStyle } from "./edges";
 import { galleryAsset, galleryStillSrc, optimizedImageUrl } from "./media";
 import { discardPicture, loadImage, loadPicture, type Picture } from "./pictures";
 import { clamp, rubber, snapSpring, spring, stepSpring, unrubber, VelocityTracker, type Spring } from "./physics";
@@ -174,7 +174,7 @@ type StillUpload = { plane: GalleryPlane; picture: Picture; swap: boolean; textu
 
 /**
  * The single WebGL surface behind the project gallery. It draws one plane per media item, mirrors
- * each item's in-flow box every frame, bends the column at the screen edges (more while scrolling),
+ * each item's in-flow box every frame, shapes the column towards the screen edges (`edges.ts`),
  * and runs focus mode: the chosen plane grows to fill the free part of the screen while the gaps
  * around it open. In focus mode the column is a pager: `page` says which item is centred, fractions
  * included, so a finger can hold it anywhere between two items. Zooming grows the plane itself.
@@ -194,8 +194,7 @@ export class GalleryStage {
   private lastTime = 0;
   private lastScrollY = 0;
   private velocity = 0;
-  private bendBase = 0.22;
-  private bend = 0.22;
+  private bend = 0;
   private edge: EdgeStyle = DEFAULT_EDGE;
   private width = 1;
   private height = 1;
@@ -279,7 +278,7 @@ export class GalleryStage {
         uCanvas: { value: [1, 0] },
         uRect: { value: [0, 0, 1, 1] },
         uBend: { value: 0 },
-        uEdge: { value: EDGE_STYLES.indexOf(DEFAULT_EDGE) },
+        uEdge: { value: edgeShapeIndex(DEFAULT_EDGE) },
         uPlane: { value: [1, 1] },
         uDpr: { value: 1 },
         uSpread: { value: 0 },
@@ -305,8 +304,7 @@ export class GalleryStage {
   attach(items: GalleryItemInput[], options: GalleryAttachOptions) {
     this.detach();
     this.options = options;
-    this.bendBase = options.reducedMotion ? 0 : options.mobile ? 0.12 : 0.22;
-    this.bend = this.bendBase;
+    this.bend = this.bendAt(0);
     this.lastScrollY = window.scrollY;
     this.velocity = 0;
     this.attachedAt = performance.now();
@@ -379,15 +377,16 @@ export class GalleryStage {
     return plane.stillState === "ready" || plane.videoReady || !galleryStillSrc(plane.media, plane.asset);
   }
 
-  /** Where the item is drawn at rest, bend included: where a flight should land. */
+  /** Where the item is drawn at rest, shape included: where a flight should land. */
   landingRect(index: number) {
     const plane = this.planes[index];
     if (!plane) return null;
     const box = plane.el.getBoundingClientRect();
     const cx = box.left + box.width / 2;
-    const top = this.project(cx, box.top, this.bendBase);
-    const bottom = this.project(cx, box.bottom, this.bendBase);
-    const middle = this.project(cx, box.top + box.height / 2, this.bendBase);
+    const bend = this.bendAt(0);
+    const top = this.project(cx, box.top, bend);
+    const bottom = this.project(cx, box.bottom, bend);
+    const middle = this.project(cx, box.top + box.height / 2, bend);
     const width = box.width * middle.scale;
     return { left: middle.x - width / 2, top: top.y, width, height: bottom.y - top.y };
   }
@@ -879,8 +878,7 @@ export class GalleryStage {
     if (Math.abs(this.velocity) < 2) this.velocity = 0;
     else busy = true;
 
-    const speed = Math.min(1, Math.abs(this.velocity) / 3200);
-    const bendTarget = this.bendBase + (reduced ? 0 : speed * (this.options.mobile ? 0.18 : 0.32));
+    const bendTarget = this.bendAt(Math.abs(this.velocity));
     this.bend = damp(this.bend, bendTarget, 12, dt);
     if (!settled(this.bend, bendTarget)) busy = true;
 
@@ -993,7 +991,7 @@ export class GalleryStage {
     uniforms.uCanvas.value = [this.canvasHeight, this.canvasTop];
     uniforms.uRect.value = [plane.rect.cx, plane.rect.cy, plane.rect.w, plane.rect.h];
     uniforms.uBend.value = plane.bend;
-    uniforms.uEdge.value = EDGE_STYLES.indexOf(this.edge);
+    uniforms.uEdge.value = edgeShapeIndex(this.edge);
     uniforms.uPlane.value = [plane.rect.w, plane.rect.h];
     uniforms.uDpr.value = this.renderer.dpr;
     uniforms.uSpread.value = this.videoSpread(plane, texture);
@@ -1066,6 +1064,11 @@ export class GalleryStage {
   /* ----------------------------------------------------------------------------------------------
      Textures
      ---------------------------------------------------------------------------------------------- */
+
+  /** How strong the edge shape is while the page scrolls this fast (px/s). */
+  private bendAt(speed: number) {
+    return this.options.reducedMotion ? 0 : edgeBend(this.edge, speed, this.options.mobile);
+  }
 
   private planeHasRealTexture(plane: GalleryPlane) {
     return (plane.videoReady && plane.videoTexture !== null) || plane.stillState === "ready";

@@ -5,6 +5,10 @@
   top: calc(var(--header-height) + 0.5rem);
   left: 50%;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
   padding: 0.2rem;
   border: 1px solid color-mix(in srgb, var(--overlay-immersive-fg) 20%, transparent);
   border-radius: var(--radius-panel-sm);
@@ -30,6 +34,13 @@
   font-size: 0.62rem;
   letter-spacing: var(--tracking-label-sm);
   cursor: pointer;
+}
+
+@media (max-width: 48rem) {
+  .option {
+    padding: 0 0.35rem;
+    font-size: 0.55rem;
+  }
 }
 
 .option[aria-pressed="true"] {
