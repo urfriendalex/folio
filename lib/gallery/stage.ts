@@ -59,7 +59,15 @@ const CATCH_DISTANCE = 0.15;
 const TOUCH_OVERSCAN = 0.14;
 /** Back-to-back frames slower than this mean the browser or the device is holding frames back. */
 const SLOW_FRAME_MS = 26;
-const SLOW_FRAMES_TO_LITE = 20;
+/** Slower than the 30 frames of Low Power Mode: this device cannot keep up with the pixels. */
+const STRAINED_FRAME_MS = 45;
+const SLOW_FRAMES_TO_ACT = 20;
+/** Most pixels the canvas may have. Below that it matches the screen exactly, like any image on the page. */
+const MAX_CANVAS_PIXELS = { mobile: 7_000_000, desktop: 16_000_000 };
+/** Pixels per CSS pixel on a device that cannot keep up. */
+const STRAINED_DPR = { mobile: 2, desktop: 1.5 };
+/** An image this close to the wanted width is as good; the next size up would only cost memory. */
+const STILL_WIDTH_TOLERANCE = 0.9;
 /** Loading a page is slow everywhere; frames only count once that is over. */
 const FRAME_WATCH_DELAY_MS = 1200;
 const LITE_ROOT_ATTRIBUTE = "data-gallery-lite";
@@ -207,7 +215,9 @@ export class GalleryStage {
   private canvasTop = 0;
   private chained = false;
   private slowFrames = 0;
+  private strainedFrames = 0;
   private lite = false;
+  private strained = false;
   private emitted = "";
   private activeLoads = 0;
   private lost = false;
@@ -254,6 +264,8 @@ export class GalleryStage {
         uBend: { value: 0 },
         uPersp: { value: 1000 },
         uPlane: { value: [1, 1] },
+        uDpr: { value: 1 },
+        uSpread: { value: 0 },
         uMedia: { value: [1, 1] },
         uLoaded: { value: 0 },
         uAlpha: { value: 0 },
@@ -310,6 +322,8 @@ export class GalleryStage {
     snapSpring(this.page, 0);
     this.pageTarget = 0;
     this.setLite(false);
+    this.strained = false;
+    this.strainedFrames = 0;
     /* Out of the layout too: a parked canvas must not make a shorter page scroll past its content. */
     this.canvas.style.display = "none";
     this.gl.clear(this.gl.COLOR_BUFFER_BIT);
@@ -683,13 +697,19 @@ export class GalleryStage {
 
   /**
    * Low Power Mode caps pages at 30 frames, and there is no way to ask about it. When frames that
-   * should follow each other directly keep arriving late, draw less: fewer pixels, one clip, no blur
-   * behind the controls. Stays on until the next gallery, so quality never flickers.
+   * should follow each other directly keep arriving late, do less: one clip, no blur behind the
+   * controls. The pictures stay as sharp as they were, because fewer pixels would not bring the frames
+   * back; only a device that is slower still gives up resolution. Both stay on until the next gallery.
    */
   private watchFrameRate(elapsed: number) {
-    if (this.lite || elapsed > 200 || performance.now() - this.attachedAt < FRAME_WATCH_DELAY_MS) return;
+    if (elapsed > 200 || performance.now() - this.attachedAt < FRAME_WATCH_DELAY_MS) return;
     this.slowFrames = elapsed > SLOW_FRAME_MS ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 1);
-    if (this.slowFrames >= SLOW_FRAMES_TO_LITE) this.setLite(true);
+    this.strainedFrames = elapsed > STRAINED_FRAME_MS ? this.strainedFrames + 1 : Math.max(0, this.strainedFrames - 1);
+    if (!this.lite && this.slowFrames >= SLOW_FRAMES_TO_ACT) this.setLite(true);
+    if (!this.strained && this.strainedFrames >= SLOW_FRAMES_TO_ACT) {
+      this.strained = true;
+      this.resize(true);
+    }
   }
 
   private setLite(lite: boolean) {
@@ -697,7 +717,6 @@ export class GalleryStage {
     if (lite === this.lite) return;
     this.lite = lite;
     document.documentElement.toggleAttribute(LITE_ROOT_ATTRIBUTE, lite);
-    if (this.planes.length) this.resize(true);
   }
 
   /**
@@ -839,12 +858,26 @@ export class GalleryStage {
     uniforms.uBend.value = plane.bend;
     uniforms.uPersp.value = this.height * 1.25;
     uniforms.uPlane.value = [plane.rect.w, plane.rect.h];
+    uniforms.uDpr.value = this.renderer.dpr;
+    uniforms.uSpread.value = this.videoSpread(plane, texture);
     uniforms.uMedia.value = [plane.asset.width, plane.asset.height];
     uniforms.uLoaded.value = texture ? plane.loaded : 0;
     uniforms.uAlpha.value = plane.alpha;
     uniforms.uShift.value = Math.min(1, Math.abs(this.velocity) / 2600) * (1 - plane.focusWeight);
     uniforms.uRadius.value = Math.min(plane.radius, plane.rect.w / 2, plane.rect.h / 2);
     uniforms.uEdgeFade.value = this.options.reducedMotion ? 0 : 1 - plane.focusWeight;
+  }
+
+  /**
+   * Stills have smaller copies of themselves to shrink from; a clip changes every frame and does not.
+   * Drawn smaller than it is, it would skip pixels and lose thin lines, so the shader averages four
+   * around each point, just far enough apart to cover the skipped ones. As a share of the texture width.
+   */
+  private videoSpread(plane: GalleryPlane, texture: Texture | null) {
+    const width = plane.video?.videoWidth;
+    if (!width || !texture || texture !== plane.videoTexture) return 0;
+    const shrink = width / Math.max(1, plane.rect.w * this.renderer.dpr);
+    return (Math.max(0, shrink - 1) * 0.5) / width;
   }
 
   private freeArea() {
@@ -929,10 +962,10 @@ export class GalleryStage {
       });
   }
 
+  /** Enough pixels for the item both at rest and opened, so opening it never shows a soft picture. */
   private stillWidthFor(plane: GalleryPlane) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const cap = this.options.mobile ? 1200 : 1920;
-    return Math.min(cap, Math.max(plane.base.w, 320) * dpr);
+    const width = Math.max(plane.base.w, this.fitRect(plane).w);
+    return width * this.renderer.dpr * STILL_WIDTH_TOLERANCE;
   }
 
   private manageTextures() {
@@ -1183,9 +1216,15 @@ export class GalleryStage {
     Object.assign(this.canvas.style, touch ? { position: "absolute", inset: "0 auto auto 0" } : { position: "", inset: "", transform: "" });
     this.canvas.style.height = "100lvh";
     this.canvasHeight = touch ? Math.max(height, this.canvas.offsetHeight) + overscan * 2 : height;
-    const finest = this.options.mobile ? 2 : 1.75;
-    this.renderer.dpr = Math.min(window.devicePixelRatio || 1, this.lite ? Math.min(1.5, finest) : finest);
+    this.renderer.dpr = this.canvasDpr();
     this.renderer.setSize(width, this.canvasHeight);
+  }
+
+  private canvasDpr() {
+    const device = this.options.mobile ? "mobile" : "desktop";
+    const affordable = Math.sqrt(MAX_CANVAS_PIXELS[device] / (this.width * this.canvasHeight));
+    const dpr = Math.min(window.devicePixelRatio || 1, affordable);
+    return this.strained ? Math.min(dpr, STRAINED_DPR[device]) : dpr;
   }
 
   private handleVisibility = () => {

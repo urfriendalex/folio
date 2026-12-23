@@ -40,7 +40,9 @@ precision highp float;
 uniform sampler2D tMap;
 uniform sampler2D tTone;
 uniform vec2 uPlane;
+uniform float uDpr;
 uniform vec2 uMedia;
+uniform float uSpread;
 uniform float uLoaded;
 uniform float uAlpha;
 uniform float uShift;
@@ -59,6 +61,21 @@ vec2 coverUv(vec2 uv) {
   return (uv - 0.5) * scale + 0.5;
 }
 
+/* Leans towards the larger copy when a still is drawn a little smaller than it is: blending in the
+   half-size one, as the plain lookup does, washes out small text. */
+const float SHARPEN = -0.5;
+
+vec3 media(vec2 uv) {
+  if (uSpread <= 0.0) return texture2D(tMap, uv, SHARPEN).rgb;
+  vec2 d = vec2(uSpread, uSpread * uPlane.x / max(uPlane.y, 1.0));
+  return 0.25 * (
+    texture2D(tMap, uv + d).rgb
+    + texture2D(tMap, uv - d).rgb
+    + texture2D(tMap, uv + vec2(d.x, -d.y)).rgb
+    + texture2D(tMap, uv + vec2(-d.x, d.y)).rgb
+  );
+}
+
 float hash(vec2 p) {
   return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
 }
@@ -66,8 +83,8 @@ float hash(vec2 p) {
 void main() {
   vec2 uv = coverUv(vUv);
 
-  /* A settled picture is one texture read; the extra ones only run while they show. */
-  vec3 color = texture2D(tMap, uv).rgb;
+  /* A settled still is one texture read; the extra ones only run while they show. */
+  vec3 color = media(uv);
   if (uShift > 0.001) {
     float shift = uShift * 0.006;
     color.r = texture2D(tMap, uv + vec2(0.0, shift)).r;
@@ -85,7 +102,7 @@ void main() {
   vec2 local = (vUv - 0.5) * uPlane;
   vec2 q = abs(local) - uPlane * 0.5 + uRadius;
   float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRadius;
-  float coverage = clamp(0.5 - dist, 0.0, 1.0);
+  float coverage = clamp(0.5 - dist * uDpr, 0.0, 1.0);
 
   float edge = 1.0 - uEdgeFade * smoothstep(0.92, 1.22, abs(vScreenY));
   float alpha = coverage * uAlpha * edge;
