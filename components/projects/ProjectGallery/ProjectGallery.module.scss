@@ -68,6 +68,11 @@
   outline-offset: -3px;
 }
 
+/* Opened from the keyboard, the item's box stays focused behind the picture: its ring must not show through. */
+.gallery[data-focused="true"] .itemButton:focus-visible {
+  outline: none;
+}
+
 /* ---------------------------------------------------------------------------------------------
    Focus mode: a viewport layer that takes the gestures, plus the glass controls that used to live
    in the separate media overlay. It sits over the canvas and under the project toolbar.

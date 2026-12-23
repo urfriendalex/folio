@@ -53,6 +53,8 @@ const FLICK_SPEED = 260;
 const QUICK_SWIPE_MS = 450;
 const QUICK_SWIPE_PX = 28;
 const PAGE_THRESHOLD = 0.25;
+/** Closer than this to the item it travels to, the column counts as arrived. */
+const CATCH_DISTANCE = 0.15;
 /** How far past the screen edges touch devices draw, as a share of the viewport height. */
 const TOUCH_OVERSCAN = 0.14;
 /** Back-to-back frames slower than this mean the browser or the device is holding frames back. */
@@ -386,12 +388,16 @@ export class GalleryStage {
     return Boolean(plane && (plane.zoomTarget > ZOOM_MIN + 0.01 || plane.zoom.x > ZOOM_MIN + 0.01));
   }
 
-  /** Still travelling to an item, or gliding after a pan: a finger can catch it. */
+  /**
+   * Still travelling to an item, or gliding after a pan: a finger can catch it. The tail of a step and
+   * a zoom that is settling do not count, or a tap right after either would seem to do nothing.
+   */
   get moving() {
     const plane = this.focusedPlane();
     if (!plane) return false;
-    if (Math.abs(this.page.x - this.pageTarget) > 0.02) return true;
-    return this.zoomed && Math.hypot(plane.panX.x - plane.panXTarget, plane.panY.x - plane.panYTarget) > 4;
+    if (Math.abs(this.page.x - this.pageTarget) > CATCH_DISTANCE) return true;
+    const gliding = this.zoomed && plane.viewOmega === GLIDE_OMEGA;
+    return gliding && Math.hypot(plane.panX.x - plane.panXTarget, plane.panY.x - plane.panYTarget) > 4;
   }
 
   /** Middle of the free part of the screen, from the top of the viewport. */
@@ -479,14 +485,10 @@ export class GalleryStage {
     this.settleView(plane, clamp(plane.zoomTarget * factor, ZOOM_MIN, ZOOM_MAX), x, y);
   }
 
-  /** Double tap: fills the free area around the tapped point, or goes back to the whole picture. */
-  toggleZoom(x: number, y: number) {
+  /** Double tap: fills the free area around the tapped point. */
+  zoomInAt(x: number, y: number) {
     const plane = this.focusedPlane();
     if (!plane) return;
-    if (this.zoomed) {
-      this.settleView(plane, ZOOM_MIN);
-      return;
-    }
     const fit = this.fitRect(plane);
     const area = this.freeArea();
     this.settleView(plane, clamp(Math.max(area.w / fit.w, area.h / fit.h), 2, ZOOM_MAX), x, y);

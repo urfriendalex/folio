@@ -31,6 +31,7 @@ import styles from "./ProjectGallery.module.scss";
 
 const ZOOM_FACTOR = 1.5;
 const TAP_MAX_MOVE_PX = 12;
+/** A finger that rests longer is not tapping; a mouse button may be held as long as one likes. */
 const TAP_MAX_MS = 450;
 /** A finger that moved this far is dragging; the drag then starts from there, without a jump. */
 const DRAG_SLOP_PX = 6;
@@ -62,6 +63,18 @@ type PointerState = {
   lastY: number;
   startTime: number;
 };
+
+/** `closing`: the item goes back to the gallery unless a second tap comes in time. */
+type Tap = { x: number; y: number; time: number; closing: boolean };
+
+/** Times come from the events: a busy page hears of a tap late, and would take it for a long press. */
+function isSecondTap(previous: Tap | null, x: number, y: number, time: number) {
+  return (
+    previous !== null
+    && time - previous.time < DOUBLE_TAP_MS
+    && Math.hypot(x - previous.x, y - previous.y) < DOUBLE_TAP_PX
+  );
+}
 
 /** What the fingers on the focus layer are doing. A gesture never changes its mind halfway. */
 type LayerGesture = "idle" | "pressed" | "page" | "view";
@@ -123,7 +136,8 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
   const reopenRef = useRef<number | null>(null);
   const pointersRef = useRef(new Map<number, PointerState>());
   const gestureRef = useRef<LayerGesture>("idle");
-  const lastTapRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  const lastTapRef = useRef<Tap | null>(null);
+  const closeTimerRef = useRef(0);
   const pressRef = useRef<{ x: number; y: number; time: number } | null>(null);
 
   const [mode, setMode] = useState<GalleryMode>("pending");
@@ -348,9 +362,9 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
     restorationTimerRef.current = window.setTimeout(() => {
       window.history.scrollRestoration = "auto";
     }, SCROLL_RESTORATION_WAIT_MS);
+    window.clearTimeout(closeTimerRef.current);
     pointersRef.current.clear();
     gestureRef.current = "idle";
-    lastTapRef.current = null;
   }, [scrollPageToItem]);
 
   const exitFocus = useCallback(() => {
@@ -388,6 +402,7 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
     () => () => {
       document.documentElement.classList.remove(FOCUS_ROOT_CLASS);
       window.clearTimeout(restorationTimerRef.current);
+      window.clearTimeout(closeTimerRef.current);
       window.history.scrollRestoration = "auto";
     },
     [],
@@ -583,6 +598,12 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
       : stage?.pick(event.clientX, event.clientY) ?? Number(button?.dataset.galleryIndex ?? NaN);
     if (!Number.isInteger(index)) return;
     event.preventDefault();
+    if (!fromKeyboard) {
+      /* The second half of a double click that has just closed the item must not open it again. */
+      const second = isSecondTap(lastTapRef.current, event.clientX, event.clientY, event.timeStamp);
+      lastTapRef.current = { x: event.clientX, y: event.clientY, time: event.timeStamp, closing: false };
+      if (second) return;
+    }
     enterFocus(index);
   };
 
@@ -605,12 +626,13 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
     const stage = stageRef.current;
     const pointers = pointersRef.current;
     if (!stage || pointers.size >= 2) return;
+    window.clearTimeout(closeTimerRef.current);
     pointers.set(event.pointerId, {
       startX: event.clientX,
       startY: event.clientY,
       lastX: event.clientX,
       lastY: event.clientY,
-      startTime: performance.now(),
+      startTime: event.timeStamp,
     });
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -695,21 +717,29 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
       stage.endView(event.timeStamp);
       return;
     }
-    if (event.type === "pointercancel" || performance.now() - pointer.startTime > TAP_MAX_MS) return;
+    const mouse = event.pointerType === "mouse";
+    if (event.type === "pointercancel" || (!mouse && event.timeStamp - pointer.startTime > TAP_MAX_MS)) return;
 
-    /* A tap beside the item goes back to the slider; two on it zoom in there, or back out. */
-    if (stage.pick(event.clientX, event.clientY) !== stage.focus) {
-      exitFocus();
+    /*
+     * A tap goes one step back: from a zoomed picture to the whole one, from there to the gallery. Two
+     * taps zoom in instead, so a finger's tap on the whole picture waits a moment for a second one.
+     * A mouse does not wait: it has the wheel and the buttons for zooming.
+     */
+    const { clientX: x, clientY: y, timeStamp: time } = event;
+    const previous = lastTapRef.current;
+    if (isSecondTap(previous, x, y, time)) {
+      lastTapRef.current = null;
+      if (previous?.closing) stage.zoomInAt(x, y);
       return;
     }
-    const tap = { x: event.clientX, y: event.clientY, time: performance.now() };
-    const previous = lastTapRef.current;
-    if (previous && tap.time - previous.time < DOUBLE_TAP_MS && Math.hypot(tap.x - previous.x, tap.y - previous.y) < DOUBLE_TAP_PX) {
-      lastTapRef.current = null;
-      stage.toggleZoom(tap.x, tap.y);
-    } else {
-      lastTapRef.current = tap;
-    }
+    const onItem = stage.pick(x, y) === stage.focus;
+    /* Where the zoom is heading, not where it is: a picture still on its way out counts as whole. */
+    const { zoomed } = stage.viewState();
+    const closing = onItem && !zoomed && !mouse;
+    lastTapRef.current = { x, y, time, closing };
+    if (onItem && zoomed) stage.resetView();
+    else if (closing) closeTimerRef.current = window.setTimeout(exitFocus, DOUBLE_TAP_MS);
+    else exitFocus();
   };
 
   /* ---------------------------------------------------------------------------------------------
