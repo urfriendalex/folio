@@ -92,6 +92,7 @@
   height: var(--toolbar-block-height);
   min-width: 0;
   align-self: end;
+  position: relative;
   pointer-events: auto;
   --toolbar-motion-duration: var(--toolbar-motion-collapse);
   --toolbar-ease: var(--toolbar-collapse-ease);
@@ -110,6 +111,27 @@
   transition-delay: var(--toolbar-collapse-delay, 0ms);
 }
 
+/*
+ * The panel's shadow, on a layer of its own. Safari clips a squircle's backdrop blur in the wrong place
+ * as soon as the same box paints anything outside itself, which left the panel half blurred. So a glass
+ * box here never has an outer shadow, an outline or overflowing children: a layer below it does.
+ */
+.toolbarCore::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  corner-shape: squircle;
+  border-radius: var(--project-toolbar-panel-radius);
+  box-shadow: var(--project-toolbar-panel-shadow);
+  pointer-events: none;
+  transition: box-shadow var(--toolbar-motion-duration, 380ms)
+    var(--toolbar-ease, var(--ease-out-strong));
+}
+
+.toolbarCore[data-expanded="true"]::before {
+  box-shadow: var(--project-toolbar-panel-shadow-strong);
+}
+
 .toolbarPanel {
   position: relative;
   isolation: isolate;
@@ -125,7 +147,8 @@
   corner-shape: squircle;
   border-radius: var(--project-toolbar-panel-radius);
   background: var(--project-toolbar-block-bg);
-  box-shadow: var(--project-toolbar-panel-shadow);
+  box-shadow: var(--project-toolbar-panel-highlight);
+  -webkit-backdrop-filter: var(--project-toolbar-panel-backdrop);
   backdrop-filter: var(--project-toolbar-panel-backdrop);
   transition:
     background var(--toolbar-motion-duration, 380ms)
@@ -145,7 +168,7 @@
   transition-delay: 0ms;
   border-color: var(--project-toolbar-border-strong);
   background: var(--project-toolbar-block-bg);
-  box-shadow: var(--project-toolbar-panel-shadow-strong);
+  box-shadow: var(--project-toolbar-panel-highlight-strong);
 }
 
 .toolbarCore:not([data-expanded="true"]) .toolbarPanel {
@@ -210,6 +233,7 @@
   border-radius: var(--project-toolbar-toggle-radius);
   padding: 0;
   background: var(--project-toolbar-block-bg);
+  -webkit-backdrop-filter: var(--project-toolbar-toggle-backdrop);
   backdrop-filter: var(--project-toolbar-toggle-backdrop);
   color: var(--project-toolbar-text);
   display: grid;
@@ -526,14 +550,13 @@ button.toolbarAction {
   height: var(--toolbar-block-height);
   min-height: var(--toolbar-block-height);
   align-self: end;
-  overflow: hidden;
   padding: 0.55rem 0.72rem;
-  border: 1px solid var(--project-toolbar-border);
-  corner-shape: squircle;
+  border: 1px solid transparent;
+  /* Chromium isolates descendants under a non-round corner shape. */
+  corner-shape: round;
   border-radius: var(--project-toolbar-panel-radius);
-  background: var(--project-toolbar-block-bg);
+  background: none;
   box-shadow: var(--project-toolbar-panel-shadow);
-  backdrop-filter: var(--project-toolbar-panel-backdrop);
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -545,10 +568,27 @@ button.toolbarAction {
   letter-spacing: -0.015em;
   text-transform: uppercase;
   transition:
-    background 220ms var(--ease-out),
-    border-color 220ms var(--ease-out),
     box-shadow 280ms var(--ease-reveal),
     transform 150ms var(--ease-out);
+}
+
+/* The button's glass, below its label and its pending ring; the shadow stays on the button itself. */
+.navGlass {
+  position: absolute;
+  z-index: -2;
+  inset: -1px;
+  border: 1px solid var(--project-toolbar-border);
+  border-radius: inherit;
+  corner-shape: squircle;
+  background: var(--project-toolbar-block-bg);
+  box-shadow: var(--project-toolbar-panel-highlight);
+  -webkit-backdrop-filter: var(--project-toolbar-panel-backdrop);
+  backdrop-filter: var(--project-toolbar-panel-backdrop);
+  pointer-events: none;
+  transition:
+    background 220ms var(--ease-out),
+    border-color 220ms var(--ease-out),
+    box-shadow 280ms var(--ease-reveal);
 }
 
 .navButton:active {
@@ -557,9 +597,14 @@ button.toolbarAction {
 
 .navButton:hover,
 .navButton:focus-visible:not(:where([data-input-modality="pointer"] *)) {
+  box-shadow: var(--project-toolbar-panel-shadow-strong);
+}
+
+.navButton:hover .navGlass,
+.navButton:focus-visible:not(:where([data-input-modality="pointer"] *)) .navGlass {
   background: var(--project-toolbar-block-bg-hover);
   border-color: var(--project-toolbar-border-strong);
-  box-shadow: var(--project-toolbar-panel-shadow-strong);
+  box-shadow: var(--project-toolbar-panel-highlight-strong);
 }
 
 .navButton:disabled,
@@ -572,10 +617,13 @@ button.toolbarAction {
 }
 
 .navButton[data-pending="true"] {
-  overflow: visible;
+  box-shadow: var(--project-toolbar-panel-shadow-strong);
+}
+
+.navButton[data-pending="true"] .navGlass {
   background: var(--project-toolbar-block-bg-hover);
   border-color: transparent;
-  box-shadow: var(--project-toolbar-panel-shadow-strong);
+  box-shadow: var(--project-toolbar-panel-highlight-strong);
 }
 
 .navButton[data-pending="true"]::before,
@@ -584,7 +632,7 @@ button.toolbarAction {
   position: absolute;
   pointer-events: none;
   border-radius: inherit;
-  corner-shape: inherit;
+  corner-shape: squircle;
   animation: nav-pending-spin 1.05s linear infinite;
 }
 

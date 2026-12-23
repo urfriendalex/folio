@@ -429,6 +429,7 @@ export function ProjectPage({
               goToSibling("previous");
             }}
           >
+            <span className={styles.navGlass} aria-hidden="true" />
             Previous
           </a>
 
@@ -551,6 +552,7 @@ export function ProjectPage({
               goToSibling("next");
             }}
           >
+            <span className={styles.navGlass} aria-hidden="true" />
             Next
           </a>
         </div>

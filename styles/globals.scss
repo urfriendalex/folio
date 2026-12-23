@@ -146,11 +146,11 @@
   --project-view-button-frame-width: 2.6rem;
   --project-view-glyph-rail-inset: 0.65rem;
   --project-toolbar-panel-shadow:
-    0 0.85rem 2rem color-mix(in srgb, var(--fg-color) 8%, transparent),
-    inset 0 1px 0 color-mix(in srgb, white 30%, transparent);
+    0 0.85rem 2rem color-mix(in srgb, var(--fg-color) 8%, transparent);
+  --project-toolbar-panel-highlight: inset 0 1px 0 color-mix(in srgb, white 30%, transparent);
   --project-toolbar-panel-shadow-strong:
-    0 1rem 2.4rem color-mix(in srgb, var(--fg-color) 11%, transparent),
-    inset 0 1px 0 color-mix(in srgb, white 34%, transparent);
+    0 1rem 2.4rem color-mix(in srgb, var(--fg-color) 11%, transparent);
+  --project-toolbar-panel-highlight-strong: inset 0 1px 0 color-mix(in srgb, white 34%, transparent);
   --project-toolbar-panel-backdrop: blur(var(--blur-glass-lg));
   --project-toolbar-toggle-backdrop: blur(var(--blur-glass-lg)) saturate(130%);
   --project-toolbar-panel-radius: var(--radius-panel-sm);
@@ -330,11 +330,11 @@
   --project-toolbar-block-bg: color-mix(in srgb, var(--surface-strong) 94%, black 6%);
   --project-toolbar-block-bg-hover: color-mix(in srgb, var(--surface-strong) 100%, black 0%);
   --project-toolbar-panel-shadow:
-    0 1rem 2.4rem rgb(0 0 0 / 0.28),
-    inset 0 1px 0 rgb(255 255 255 / 0.08);
+    0 1rem 2.4rem rgb(0 0 0 / 0.28);
+  --project-toolbar-panel-highlight: inset 0 1px 0 rgb(255 255 255 / 0.08);
   --project-toolbar-panel-shadow-strong:
-    0 1.2rem 2.8rem rgb(0 0 0 / 0.34),
-    inset 0 1px 0 rgb(255 255 255 / 0.1);
+    0 1.2rem 2.8rem rgb(0 0 0 / 0.34);
+  --project-toolbar-panel-highlight-strong: inset 0 1px 0 rgb(255 255 255 / 0.1);
   --taskbar-shell-shadow: drop-shadow(0 -2px 12px rgb(0 0 0 / 0.45));
   --taskbar-start-hover-brightness: 1.12;
   --taskbar-quick-hover-brightness: 1.1;
