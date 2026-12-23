@@ -63,6 +63,8 @@ const EDGE_PX = 2;
 const NEAR_EDGE_RATIO = 0.12;
 /** Closer than this to the item it travels to, the column counts as arrived. */
 const CATCH_DISTANCE = 0.15;
+/** A jump to a far item only shows this many items going by; all of them would be a flicker. */
+const JUMP_ITEMS = 3;
 /** How far past the screen edges touch devices draw, as a share of the viewport height. */
 const TOUCH_OVERSCAN = 0.14;
 /** Back-to-back frames slower than this mean the browser or the device is holding frames back. */
@@ -399,7 +401,14 @@ export class GalleryStage {
     if (next !== null) {
       this.pageTarget = next;
       this.pageOmega = PAGE_OMEGA;
+      const travel = next - this.page.x;
       if (this.open.x < 0.001) snapSpring(this.page, next);
+      else if (Math.abs(travel) > JUMP_ITEMS) {
+        /* Already under way when it comes into view, so it reads as passing by rather than as a cut. */
+        const direction = Math.sign(travel);
+        snapSpring(this.page, next - direction * JUMP_ITEMS);
+        this.page.v = (direction * JUMP_ITEMS * PAGE_OMEGA) / 2;
+      }
       const plane = this.planes[next];
       /* Called from the tap itself, which is when a browser saving power still lets a clip start. */
       plane.videoBlocked = false;
@@ -1071,9 +1080,13 @@ export class GalleryStage {
   }
 
   private manageTextures() {
+    /* The opened item goes first, wherever it still is, and nothing loads that is only passing by. */
+    const passing = this.focusIndex !== null && Math.abs(this.page.x - this.pageTarget) > 1.5;
+    const urgency = (plane: GalleryPlane) => (plane.index === this.focusIndex ? -1 : plane.distance);
     const wanted = this.planes
-      .filter((plane) => plane.distance < LOAD_DISTANCE && plane.stillState === "none")
-      .sort((a, b) => a.distance - b.distance);
+      .filter((plane) => plane.stillState === "none" && urgency(plane) < LOAD_DISTANCE)
+      .filter((plane) => !passing || Math.abs(plane.index - this.pageTarget) < 1.5)
+      .sort((a, b) => urgency(a) - urgency(b));
 
     for (const plane of wanted) {
       if (this.activeLoads >= MAX_CONCURRENT_LOADS) break;

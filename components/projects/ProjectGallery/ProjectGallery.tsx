@@ -27,6 +27,7 @@ import { clamp } from "@/lib/gallery/physics";
 import type { GalleryStage, GalleryViewState } from "@/lib/gallery/stage";
 import { PROJECT_MEDIA_MOBILE_QUERY, PROJECT_STILL_IMAGE_SIZES } from "@/lib/projectMedia";
 import { getLenis } from "@/lib/smoothScroll";
+import { GalleryMarks } from "./GalleryMarks";
 import styles from "./ProjectGallery.module.scss";
 
 const ZOOM_FACTOR = 1.5;
@@ -964,6 +965,13 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
               </button>
             </div>
           </div>
+          <GalleryMarks
+            media={media}
+            labels={media.map((item, index) => itemLabel(project, item, index))}
+            current={focusIndex}
+            zoomed={view.zoomed}
+            onPick={(index) => stageRef.current?.setFocus(index)}
+          />
           <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
             {focused ? `Media ${(focusIndex ?? 0) + 1} of ${media.length}` : ""}
           </p>
