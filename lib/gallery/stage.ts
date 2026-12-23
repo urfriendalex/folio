@@ -45,6 +45,8 @@ const OPEN_OMEGA = 13;
 const PAGE_OMEGA = 13;
 const ZOOM_OMEGA = 17;
 const GLIDE_OMEGA = 6;
+/** Panning by wheel follows this closely; one notch of a mouse wheel is a jump and gets `ZOOM_OMEGA`. */
+const SCROLL_OMEGA = 32;
 /** With reduced motion a released swipe still has to travel; it just gets there at once. */
 const REDUCED_OMEGA = 32;
 /** A swipe this fast (px/s), or this far towards the next item, turns the page. */
@@ -53,6 +55,12 @@ const FLICK_SPEED = 260;
 const QUICK_SWIPE_MS = 450;
 const QUICK_SWIPE_PX = 28;
 const PAGE_THRESHOLD = 0.25;
+/** Pulling a zoomed picture this far (px) past its top or bottom edge starts moving the column. */
+const SPILL_SLOP_PX = 8;
+/** A zoomed picture this close (px) to its edge is at its edge. */
+const EDGE_PX = 2;
+/** With no more of the picture left than this (share of the screen height), a flick goes through to the next item. */
+const NEAR_EDGE_RATIO = 0.12;
 /** Closer than this to the item it travels to, the column counts as arrived. */
 const CATCH_DISTANCE = 0.15;
 /** How far past the screen edges touch devices draw, as a share of the viewport height. */
@@ -70,7 +78,6 @@ const STRAINED_DPR = { mobile: 2, desktop: 1.5 };
 const STILL_WIDTH_TOLERANCE = 0.9;
 /** Loading a page is slow everywhere; frames only count once that is over. */
 const FRAME_WATCH_DELAY_MS = 1200;
-const LITE_ROOT_ATTRIBUTE = "data-gallery-lite";
 
 function damp(current: number, target: number, lambda: number, dt: number) {
   return current + (target - current) * (1 - Math.exp(-lambda * dt));
@@ -208,6 +215,12 @@ export class GalleryStage {
   private readonly speed = new VelocityTracker();
   /** Unlimited zoom and pan of the running gesture; the plane shows them with resistance applied. */
   private grip = { zoom: 1, x: 0, y: 0, focalX: 0, focalY: 0 };
+  /** The finger pulled a zoomed picture past its edge and now moves the column (see `moveView`). */
+  private spilling = false;
+  /** Whether hardly any of the picture was left above or below the screen when the gesture began. */
+  private startedNearEdge = { top: false, bottom: false };
+  /** Which way the gesture has been going lately, to tell a pull down from a sideways pan. */
+  private drift = { x: 0, y: 0 };
   private pendingStills: { plane: GalleryPlane; image: HTMLImageElement; swap: boolean }[] = [];
   private canvasHeight = 1;
   private overscan = 0;
@@ -318,10 +331,12 @@ export class GalleryStage {
     this.pendingStills = [];
     this.focusIndex = null;
     this.gesture = null;
+    this.spilling = false;
     snapSpring(this.open, 0);
     snapSpring(this.page, 0);
     this.pageTarget = 0;
-    this.setLite(false);
+    this.lite = false;
+    this.slowFrames = 0;
     this.strained = false;
     this.strainedFrames = 0;
     /* Out of the layout too: a parked canvas must not make a shorter page scroll past its content. */
@@ -379,6 +394,7 @@ export class GalleryStage {
     if (next === this.focusIndex) return;
     if (this.focusIndex !== null) this.resetPlaneView(this.planes[this.focusIndex]);
     this.gesture = null;
+    this.spilling = false;
     this.focusIndex = next;
     if (next !== null) {
       this.pageTarget = next;
@@ -464,12 +480,15 @@ export class GalleryStage {
     } else if (Math.abs(moved) >= PAGE_THRESHOLD) {
       target = this.gestureOrigin + Math.sign(moved) * Math.max(1, Math.round(Math.abs(moved)));
     }
-    target = clamp(target, 0, this.planes.length - 1);
+    this.releasePage(target, speed, this.pageLength(speed < 0 ? 1 : -1));
+  }
 
-    /* Leaves the finger at the finger's speed, but never fast enough to shoot past the item. */
+  /** Leaves the finger at the finger's speed, but never fast enough to shoot past the item. */
+  private releasePage(to: number, speed: number, length: number) {
+    const target = clamp(to, 0, this.planes.length - 1);
     const omega = this.options.reducedMotion ? REDUCED_OMEGA : PAGE_OMEGA;
     const distance = target - this.page.x;
-    const v = -speed / this.pageLength(speed < 0 ? 1 : -1);
+    const v = -speed / length;
     this.page.v = Math.sign(v) === Math.sign(distance) ? Math.sign(v) * Math.min(Math.abs(v), omega * Math.abs(distance)) : 0;
     if (target !== this.focusIndex) this.setFocus(target);
     this.pageTarget = target;
@@ -488,6 +507,16 @@ export class GalleryStage {
     /* The item the drag started on tracks the finger exactly; the other one gives way around it. */
     const giving = lower >= this.gestureOrigin ? below : above;
     return Math.max(1, below.base.cy - above.base.cy + this.pushOf(giving, this.fitRect(giving)));
+  }
+
+  /** Like `pageLength`, for a zoomed picture held at its edge: that edge tracks the finger, not its middle. */
+  private spillLength(plane: GalleryPlane, direction: 1 | -1) {
+    const neighbour = this.planes[plane.index + direction];
+    if (!neighbour) return this.pageLength(direction);
+    const across = Math.abs(neighbour.base.cy - plane.base.cy) + this.pushOf(neighbour, this.fitRect(neighbour));
+    const zoom = plane.zoom.x;
+    const shrink = (this.fitRect(plane).h * zoom - plane.base.h) / 2;
+    return Math.max(1, across - this.panLimits(plane, zoom).y + shrink);
   }
 
   /* Zoom and pan: the picture stays under the fingers, then settles inside its limits. */
@@ -513,7 +542,29 @@ export class GalleryStage {
     if (plane) this.settleView(plane, ZOOM_MIN);
   }
 
-  beginView() {
+  /** At the top (-1) or bottom (1) edge of the focused picture, or heading there: no more to see that way. */
+  atEdge(direction: 1 | -1) {
+    const plane = this.focusedPlane();
+    if (!plane) return false;
+    const limit = this.panLimits(plane, plane.zoomTarget).y;
+    return plane.panYTarget * direction <= EDGE_PX - limit;
+  }
+
+  /** Moves a zoomed picture without a finger on it: wheel and keys. False when it was at its edge. */
+  panBy(dx: number, dy: number, eased: boolean) {
+    const plane = this.focusedPlane();
+    if (!plane || this.gesture) return false;
+    const limit = this.panLimits(plane, plane.zoomTarget);
+    const y = clamp(plane.panYTarget + dy, -limit.y, limit.y);
+    const moved = Math.abs(y - plane.panYTarget) > 0.5;
+    plane.panXTarget = clamp(plane.panXTarget + dx, -limit.x, limit.x);
+    plane.panYTarget = y;
+    plane.viewOmega = eased ? ZOOM_OMEGA : SCROLL_OMEGA;
+    this.invalidate();
+    return moved;
+  }
+
+  beginView(since = performance.now()) {
     const plane = this.focusedPlane();
     if (!plane) return;
     if (this.gesture === "page") {
@@ -523,6 +574,9 @@ export class GalleryStage {
     const focused = this.focusedPlane() ?? plane;
     this.gesture = "view";
     this.speed.reset();
+    this.drift = { x: 0, y: 0 };
+    this.swipe = { since, distance: 0 };
+    this.gestureOrigin = focused.index;
     const zoom = focused.zoom.x;
     const limit = this.panLimits(focused, zoom);
     const caught = (value: number, edge: number, size: number) => {
@@ -536,12 +590,23 @@ export class GalleryStage {
       focalX: 0,
       focalY: 0,
     };
+    const near = this.height * NEAR_EDGE_RATIO;
+    this.startedNearEdge = { top: focused.panY.x >= limit.y - near, bottom: focused.panY.x <= near - limit.y };
     focused.zoom.v = focused.panX.v = focused.panY.v = 0;
+    /* Caught while the column was still coming back from the last pull: pick that pull up again. */
+    const pulled = this.page.x - focused.index;
+    this.spilling = zoom > ZOOM_MIN + 0.01 && Math.abs(pulled) > 0.002;
+    if (this.spilling) {
+      const direction = pulled > 0 ? 1 : -1;
+      this.grip.y = -direction * limit.y - pulled * this.spillLength(focused, direction);
+    }
   }
 
   /**
    * The fingers' middle moved from one point to another while their spread changed by `scale` (`null`
-   * for one finger). A pinch holds the picture freely; a single finger feels its edges.
+   * for one finger). A pinch holds the picture freely; a single finger feels its edges. Sideways an edge
+   * gives a little. Up and down there is another item behind it, so the same pull moves the column on,
+   * and pulling back returns to the picture: zoomed in is never a dead end.
    */
   moveView(scale: number | null, fromX: number, fromY: number, toX: number, toY: number, time: number) {
     const plane = this.focusedPlane();
@@ -559,6 +624,21 @@ export class GalleryStage {
 
     const zoom = rubberZoom(zoomed);
     const limit = this.panLimits(plane, zoom);
+    this.drift.x = this.drift.x * 0.85 + Math.abs(toX - fromX);
+    this.drift.y = this.drift.y * 0.85 + Math.abs(toY - fromY);
+    if (scale === null) {
+      const past = grip.y - clamp(grip.y, -limit.y, limit.y);
+      if (!this.spilling && Math.abs(past) > SPILL_SLOP_PX && this.drift.y > this.drift.x) {
+        /* Carry on from where the edge's own give has taken the picture, so nothing jumps. */
+        this.spilling = true;
+        grip.y -= past - rubber(past, this.height);
+      }
+      if (this.spilling) this.pullColumn(plane, grip.y - clamp(grip.y, -limit.y, limit.y));
+    } else if (this.spilling) {
+      /* A second finger: back to holding just the picture. */
+      this.spilling = false;
+      this.pageTarget = plane.index;
+    }
     const shown = (raw: number, focal: number, edge: number, size: number) => {
       const anchored = focal - ((focal - raw) / zoomed) * zoom;
       if (scale !== null) return anchored;
@@ -567,7 +647,7 @@ export class GalleryStage {
     };
     snapSpring(plane.zoom, zoom);
     snapSpring(plane.panX, shown(grip.x, grip.focalX, limit.x, this.width));
-    snapSpring(plane.panY, shown(grip.y, grip.focalY, limit.y, this.height));
+    snapSpring(plane.panY, this.spilling ? clamp(grip.y, -limit.y, limit.y) : shown(grip.y, grip.focalY, limit.y, this.height));
     plane.zoomTarget = clamp(zoom, ZOOM_MIN, ZOOM_MAX);
     plane.panXTarget = plane.panX.x;
     plane.panYTarget = plane.panY.x;
@@ -576,10 +656,39 @@ export class GalleryStage {
     this.invalidate();
   }
 
+  /** Puts the column where a zoomed picture pulled `past` px beyond its edge takes it. */
+  private pullColumn(plane: GalleryPlane, past: number) {
+    const direction = past < 0 ? 1 : -1;
+    const share = past === 0 ? 0 : Math.min(1, Math.abs(past) / this.spillLength(plane, direction));
+    snapSpring(this.page, plane.index + direction * share);
+  }
+
+  /**
+   * Lets go of a zoomed picture that was pulled past its edge. Going on takes a real pull; a flick is only
+   * enough when the picture was near that edge to begin with, or a fast pan would throw the visitor out of it.
+   */
+  private endSpill(plane: GalleryPlane, time: number) {
+    this.spilling = false;
+    const pulled = this.page.x - plane.index;
+    const direction = pulled < 0 ? -1 : 1;
+    const speed = this.speed.read(time).y;
+    const onwards = -speed * direction;
+    const length = this.spillLength(plane, direction);
+    const quick = time - this.swipe.since < QUICK_SWIPE_MS && Math.abs(pulled) * length >= QUICK_SWIPE_PX;
+    const flicked = (direction > 0 ? this.startedNearEdge.bottom : this.startedNearEdge.top) && (onwards >= FLICK_SPEED || quick);
+    const goes = pulled !== 0 && onwards > -FLICK_SPEED && (flicked || Math.abs(pulled) >= PAGE_THRESHOLD);
+    this.settleView(plane, plane.zoomTarget);
+    this.releasePage(goes ? plane.index + direction : plane.index, speed, length);
+  }
+
   endView(time: number) {
     const plane = this.focusedPlane();
     if (!plane || this.gesture !== "view") return;
     this.gesture = null;
+    if (this.spilling) {
+      this.endSpill(plane, time);
+      return;
+    }
     const zoom = plane.zoom.x;
     if (zoom < ZOOM_MIN + 0.03 || zoom > ZOOM_MAX) {
       const fit = this.fitRect(plane);
@@ -697,26 +806,19 @@ export class GalleryStage {
 
   /**
    * Low Power Mode caps pages at 30 frames, and there is no way to ask about it. When frames that
-   * should follow each other directly keep arriving late, do less: one clip, no blur behind the
-   * controls. The pictures stay as sharp as they were, because fewer pixels would not bring the frames
-   * back; only a device that is slower still gives up resolution. Both stay on until the next gallery.
+   * should follow each other directly keep arriving late, play one clip instead of two. The pictures
+   * stay as sharp as they were, because fewer pixels would not bring the frames back; only a device
+   * that is slower still gives up resolution. Both stay on until the next gallery.
    */
   private watchFrameRate(elapsed: number) {
     if (elapsed > 200 || performance.now() - this.attachedAt < FRAME_WATCH_DELAY_MS) return;
     this.slowFrames = elapsed > SLOW_FRAME_MS ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 1);
     this.strainedFrames = elapsed > STRAINED_FRAME_MS ? this.strainedFrames + 1 : Math.max(0, this.strainedFrames - 1);
-    if (!this.lite && this.slowFrames >= SLOW_FRAMES_TO_ACT) this.setLite(true);
+    if (this.slowFrames >= SLOW_FRAMES_TO_ACT) this.lite = true;
     if (!this.strained && this.strainedFrames >= SLOW_FRAMES_TO_ACT) {
       this.strained = true;
       this.resize(true);
     }
-  }
-
-  private setLite(lite: boolean) {
-    this.slowFrames = 0;
-    if (lite === this.lite) return;
-    this.lite = lite;
-    document.documentElement.toggleAttribute(LITE_ROOT_ATTRIBUTE, lite);
   }
 
   /**
@@ -758,7 +860,7 @@ export class GalleryStage {
     const openTarget = this.focusIndex === null ? 0 : 1;
     if (reduced) snapSpring(this.open, openTarget);
     else if (stepSpring(this.open, openTarget, OPEN_OMEGA, dt)) busy = true;
-    if (this.gesture !== "page") {
+    if (this.gesture !== "page" && !this.spilling) {
       if (reduced && this.pageOmega !== REDUCED_OMEGA) snapSpring(this.page, this.pageTarget);
       else if (stepSpring(this.page, this.pageTarget, this.pageOmega, dt)) busy = true;
     }

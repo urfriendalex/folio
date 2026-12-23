@@ -42,11 +42,35 @@ const WHEEL_STEP_PX = 48;
 const WHEEL_IDLE_MS = 130;
 const WHEEL_LOCK_MS = 420;
 const SCROLL_RESTORATION_WAIT_MS = 400;
-/** Space between the controls and what is above and below them. */
+/** Space between an opened item and the header above it, or the controls below it. */
 const CONTROLS_GAP_PX = 12;
+/** How much of the screen an arrow key moves a zoomed picture by. */
+const KEY_PAN_RATIO = 0.25;
 /** How long a landed flight waits for the first item's real texture before handing over anyway. */
 const FLIGHT_TEXTURE_WAIT_MS = 1500;
 const FOCUS_ROOT_CLASS = "is-gallery-focus";
+/** Room for the project toolbar's shadow once it has slid off the bottom of the screen. */
+const TOOLBAR_SHADOW_PX = 56;
+
+/**
+ * An opened item has the screen to itself: the project toolbar slides off the bottom and the gallery's
+ * own controls take its place. Moved rather than faded, because glass loses its blur inside anything
+ * that is not fully opaque. The styles are next to the overlay's in `globals.scss`.
+ */
+function setToolbarAway(away: boolean) {
+  document.documentElement.classList.toggle(FOCUS_ROOT_CLASS, away);
+  const toolbar = document.querySelector<HTMLElement>("[data-overlay-toolbar-slide]");
+  if (!toolbar) return;
+  toolbar.inert = away;
+  const panel = toolbar.querySelector("section");
+  if (!away || !panel) return;
+  /* Where the panel rests, even when it is caught on its way back. */
+  const shifted = new DOMMatrixReadOnly(getComputedStyle(toolbar).transform).m42;
+  const top = panel.getBoundingClientRect().top - shifted;
+  /* The window, not the viewport: on an iPhone the page also shows below that, behind the address bar. */
+  const bottom = Math.max(window.innerHeight, window.outerHeight);
+  toolbar.style.setProperty("--gallery-toolbar-exit-y", `${Math.max(0, bottom - top) + TOOLBAR_SHADOW_PX}px`);
+}
 
 const REST_VIEW: GalleryViewState = { focus: null, zoomed: false, zoomedFull: false };
 
@@ -294,12 +318,7 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
     if (!stage || !controls) return;
     const header = document.querySelector<HTMLElement>("[data-app-navbar]");
     const top = (header?.offsetHeight ?? 72) + CONTROLS_GAP_PX;
-    /* Controls ride just above the project toolbar's visible bar, whatever its layout. */
-    const toolbarPanel = document.querySelector<HTMLElement>("[data-overlay-toolbar-slide] section");
-    const panelTop = toolbarPanel ? toolbarPanel.getBoundingClientRect().top : window.innerHeight;
-    const controlsBottom = clamp(window.innerHeight - panelTop + CONTROLS_GAP_PX, CONTROLS_GAP_PX, window.innerHeight / 2);
-    controls.style.bottom = `${controlsBottom}px`;
-    const bottom = controlsBottom + controls.offsetHeight + CONTROLS_GAP_PX;
+    const bottom = Number.parseFloat(getComputedStyle(controls).bottom) + controls.offsetHeight + CONTROLS_GAP_PX;
     const side = window.innerWidth < 768 ? 12 : 32;
     stage.setInsets({ top, bottom, side });
   }, []);
@@ -334,7 +353,7 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
       if (!stage || flightActive) return;
       syncInsets();
       openedAtRef.current = index;
-      document.documentElement.classList.add(FOCUS_ROOT_CLASS);
+      setToolbarAway(true);
       stage.setFocus(index);
       if (!focusHistoryRef.current) {
         const state = window.history.state;
@@ -356,7 +375,7 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
       if (current !== openedAtRef.current) scrollPageToItem(current);
       stage.setFocus(null);
     }
-    document.documentElement.classList.remove(FOCUS_ROOT_CLASS);
+    setToolbarAway(false);
     /* Safari puts the old scroll position back after `popstate`, so only hand this back once that is over. */
     window.clearTimeout(restorationTimerRef.current);
     restorationTimerRef.current = window.setTimeout(() => {
@@ -400,7 +419,7 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
 
   useEffect(
     () => () => {
-      document.documentElement.classList.remove(FOCUS_ROOT_CLASS);
+      setToolbarAway(false);
       window.clearTimeout(restorationTimerRef.current);
       window.clearTimeout(closeTimerRef.current);
       window.history.scrollRestoration = "auto";
@@ -417,13 +436,31 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
       if (target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable='true']")) return;
       if (document.documentElement.classList.contains("is-overlay-open")) return;
       const stage = stageRef.current;
+      /* Arrows look around a zoomed picture first; from its edge, a new press moves on to the next item. */
+      const arrow = (direction: -1 | 1) => {
+        if (!stage?.viewState().zoomed) stepFocus(direction);
+        else if (!stage.atEdge(direction)) stage.panBy(0, -direction * window.innerHeight * KEY_PAN_RATIO, true);
+        else if (!event.repeat) stepFocus(direction);
+      };
       switch (event.key) {
         case "ArrowUp":
+          event.preventDefault();
+          arrow(-1);
+          break;
+        case "ArrowDown":
+          event.preventDefault();
+          arrow(1);
+          break;
+        case "ArrowLeft":
+        case "ArrowRight":
+          if (!stage?.viewState().zoomed) return;
+          event.preventDefault();
+          stage.panBy((event.key === "ArrowLeft" ? 1 : -1) * window.innerWidth * KEY_PAN_RATIO, 0, true);
+          break;
         case "PageUp":
           event.preventDefault();
           stepFocus(-1);
           break;
-        case "ArrowDown":
         case "PageDown":
         case " ":
           event.preventDefault();
@@ -459,6 +496,7 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
    * Wheel while focused. Pinching on a trackpad zooms at the cursor. Scrolling pans a zoomed picture,
    * or pulls the column along until it is clear that the next item is wanted. One swipe is one item:
    * the momentum a trackpad keeps sending afterwards is ignored until it fades or a new swipe begins.
+   * A zoomed picture stops at its edge in the same way: only a new push from there moves on.
    */
   const focusLayerRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -471,6 +509,9 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
     let lastSize = 0;
     let fading = 0;
     let idleTimer = 0;
+    /* Of the running push over a zoomed picture: how far it went, and which edges it began at. */
+    let push = { x: 0, y: 0, fromTop: false, fromBottom: false };
+    let pannedAt = -Infinity;
 
     /* A wheel never says it has stopped, so a pause stands in for lifting the finger. It lets go at rest
        (`Infinity`: long after the last movement); whether to step is decided below. */
@@ -514,20 +555,30 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
         }
         return;
       }
-      if (stage.zoomed) {
-        hold("view", stage);
-        stage.moveView(null, 0, 0, -dx, -dy, now);
-        return;
-      }
 
       /* After a step: momentum only fades, so wait for a pause, a clear new push, or a wheel's even notches. */
       const size = Math.abs(dy);
       const fresh = now - lastTime > WHEEL_IDLE_MS;
       const pushed = size > fading * 1.8 + 6 || (size >= 90 && size === lastSize);
       const locked = lockedAt > -Infinity && !fresh && !(pushed && now - lockedAt > WHEEL_LOCK_MS);
+      const again = fresh || (pushed && now - pannedAt > WHEEL_LOCK_MS);
       lastTime = now;
       lastSize = size;
       fading = Math.max(size, fading * 0.85);
+
+      if (stage.zoomed) {
+        const direction = dy > 0 ? 1 : -1;
+        if (again) push = { x: 0, y: 0, fromTop: stage.atEdge(-1), fromBottom: stage.atEdge(1) };
+        push.x += dx;
+        push.y += dy;
+        const onwards =
+          (direction > 0 ? push.fromBottom : push.fromTop) && stage.atEdge(direction) && Math.abs(push.y) > Math.abs(push.x);
+        if (!onwards) {
+          letGo();
+          if (stage.panBy(-dx, -dy, size >= 90)) pannedAt = now;
+          return;
+        }
+      }
       if (locked) return;
       lockedAt = -Infinity;
 
@@ -616,7 +667,9 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
   };
 
   /*
-   * Focus mode: one finger swipes between items, or moves a zoomed picture; two fingers zoom and move.
+   * Focus mode: one finger swipes between items, or moves a zoomed picture and, from its edge, on to the
+   * next item; two fingers zoom and move. A mouse button drags like one finger.
+   *
    * Every finger movement goes straight to the stage, never through React.
    */
   const handleLayerPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -645,7 +698,7 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
     } else if (stage.moving) {
       /* A finger put down on a moving column or picture catches it. */
       gestureRef.current = stage.zoomed ? "view" : "page";
-      if (stage.zoomed) stage.beginView();
+      if (stage.zoomed) stage.beginView(event.timeStamp);
       else stage.beginPageDrag();
     } else {
       gestureRef.current = "pressed";
@@ -656,7 +709,13 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
     const pointers = pointersRef.current;
     const pointer = pointers.get(event.pointerId);
     const stage = stageRef.current;
-    if (!pointer || !stage) return;
+    if (!stage) return;
+    if (!pointer) {
+      /* A click on the item above or below opens that one, so the cursor should not say "zoom out". */
+      const under = event.pointerType === "mouse" ? stage.pick(event.clientX, event.clientY) : null;
+      event.currentTarget.dataset.over = under !== null && under !== stage.focus ? "neighbour" : "";
+      return;
+    }
 
     if (gestureRef.current === "pressed") {
       const travelX = event.clientX - pointer.startX;
@@ -664,7 +723,7 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
       const travel = Math.hypot(travelX, travelY);
       if (travel < DRAG_SLOP_PX) return;
       if (stage.zoomed) {
-        stage.beginView();
+        stage.beginView(pointer.startTime);
         gestureRef.current = "view";
       } else {
         stage.beginPageDrag(pointer.startTime);
@@ -721,7 +780,8 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
     if (event.type === "pointercancel" || (!mouse && event.timeStamp - pointer.startTime > TAP_MAX_MS)) return;
 
     /*
-     * A tap goes one step back: from a zoomed picture to the whole one, from there to the gallery. Two
+     * A tap on the item above or below opens it. Anywhere else a tap goes one step back: from a zoomed
+     * picture to the whole one, from there to the gallery. Two
      * taps zoom in instead, so a finger's tap on the whole picture waits a moment for a second one.
      * A mouse does not wait: it has the wheel and the buttons for zooming.
      */
@@ -732,7 +792,13 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
       if (previous?.closing) stage.zoomInAt(x, y);
       return;
     }
-    const onItem = stage.pick(x, y) === stage.focus;
+    const under = stage.pick(x, y);
+    if (under !== null && under !== stage.focus) {
+      lastTapRef.current = { x, y, time, closing: false };
+      stage.setFocus(under);
+      return;
+    }
+    const onItem = under !== null;
     /* Where the zoom is heading, not where it is: a picture still on its way out counts as whole. */
     const { zoomed } = stage.viewState();
     const closing = onItem && !zoomed && !mouse;
@@ -851,6 +917,12 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
                 <span className={styles.controlGlyph}>+</span>
               </button>
             </div>
+            <p className={styles.position} aria-hidden="true">
+              <span className={styles.controlGlass} />
+              <span className={styles.positionText}>
+                {String((focusIndex ?? 0) + 1).padStart(2, "0")} / {String(media.length).padStart(2, "0")}
+              </span>
+            </p>
             <div className={styles.controlGroup} role="group" aria-label="Media navigation controls">
               <button
                 type="button"
@@ -888,9 +960,6 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
               </button>
             </div>
           </div>
-          <p className={styles.position} data-visible={focused ? "true" : undefined} aria-hidden="true">
-            {String((focusIndex ?? 0) + 1).padStart(2, "0")} / {String(media.length).padStart(2, "0")}
-          </p>
           <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
             {focused ? `Media ${(focusIndex ?? 0) + 1} of ${media.length}` : ""}
           </p>

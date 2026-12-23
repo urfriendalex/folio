@@ -75,7 +75,7 @@
 
 /* ---------------------------------------------------------------------------------------------
    Focus mode: a viewport layer that takes the gestures, plus the glass controls that used to live
-   in the separate media overlay. It sits over the canvas and under the project toolbar.
+   in the separate media overlay. It sits over the canvas; the project toolbar slides away under it.
    --------------------------------------------------------------------------------------------- */
 .focusLayer {
   position: fixed;
@@ -90,30 +90,36 @@
   cursor: zoom-out;
 }
 
+.focusLayer[data-over="neighbour"] {
+  cursor: pointer;
+}
+
 .controls {
   position: fixed;
   inset-inline: max(env(safe-area-inset-left), var(--content-padding-inline));
-  bottom: calc(
-    env(safe-area-inset-bottom, 0px) + clamp(1.3rem, 3vw, 1.85rem) + clamp(3.35rem, 5.8vw, 3.95rem) + 0.75rem
-  );
+  /* Where the project toolbar was. Slides rather than fades: glass has no blur in a see-through parent. */
+  --controls-inset: calc(env(safe-area-inset-bottom, 0px) + clamp(1.3rem, 3vw, 1.85rem));
+  /* Past the bottom of the viewport; an iPhone also shows the page behind its address bar. */
+  --controls-exit: 0.5rem;
+  bottom: var(--controls-inset);
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  opacity: 0;
-  transform: translateY(0.4rem);
+  gap: 0.35rem;
+  transform: translate3d(0, calc(100% + var(--controls-inset) + var(--controls-exit)), 0);
   visibility: hidden;
   pointer-events: none;
   transition:
-    opacity 220ms var(--ease-out),
-    transform 280ms var(--ease-out),
-    visibility 0s linear 280ms;
+    transform 320ms var(--ease-move),
+    visibility 0s linear 320ms;
 }
 
 .controls[data-visible="true"] {
-  opacity: 1;
-  transform: translateY(0);
+  transform: translate3d(0, 0, 0);
   visibility: visible;
-  transition-delay: 160ms, 160ms, 0s;
+  transition:
+    transform 460ms var(--ease-out) 140ms,
+    visibility 0s;
 }
 
 .controls[data-visible="true"] .controlGroup {
@@ -161,13 +167,6 @@
     transform 120ms var(--ease-out),
     background 140ms var(--ease-out),
     border-color 140ms var(--ease-out);
-}
-
-/* Low Power Mode and slow devices: blurring a moving canvas behind every button costs a frame each. */
-:global(html[data-gallery-lite]) .controlGlass {
-  background: color-mix(in srgb, var(--bg-color) 88%, transparent);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 
 /* Keep the visible control compact while preserving a 44px touch target. */
@@ -220,38 +219,63 @@
 }
 
 .position {
-  position: fixed;
-  top: calc(var(--header-height) + 0.5rem);
-  left: max(var(--content-padding-inline), 0.8rem);
+  position: relative;
   display: inline-flex;
   align-items: center;
-  min-height: 2rem;
+  min-height: 1.75rem;
+  padding-inline: 0.55rem;
   margin: 0;
+  border-radius: var(--radius-panel-sm);
   color: color-mix(in srgb, var(--signal-color) 76%, var(--fg-color));
   font-family: var(--font-pixel-square-stack);
   font-size: 0.54rem;
   line-height: 1;
   letter-spacing: var(--tracking-label-sm);
-  opacity: 0;
-  transform: translateY(0.3rem);
-  pointer-events: none;
-  transition:
-    opacity 220ms var(--ease-out),
-    transform 280ms var(--ease-out);
+  white-space: nowrap;
 }
 
-.position[data-visible="true"] {
-  opacity: 1;
-  transform: translateY(0);
-  transition-delay: 140ms;
+.positionText {
+  position: relative;
+  z-index: 3;
+}
+
+@media (pointer: coarse) {
+  /*
+   * Safari paints the area behind an iPhone's address bar in one flat colour when something fixed touches
+   * the bottom edge, which blanked out the next item. So this ends just above; `globals.scss` keeps a
+   * finger on the rest from scrolling the page.
+   */
+  .focusLayer {
+    bottom: 0.75rem;
+  }
+
+  .controls {
+    --controls-exit: 6.5rem;
+  }
+}
+
+/* Thumbs get full-size buttons; the narrowest phones have no room for that and keep the wider target. */
+@media (pointer: coarse) and (min-width: 23.4rem) {
+  .controlButton {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+}
+
+@media (max-width: 21.8rem) {
+  .position {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .controls,
-  .position {
+  .controls {
     transform: none;
-    transition-duration: 0s;
-    transition-delay: 0s;
+  }
+
+  .controls,
+  .controls[data-visible="true"] {
+    transition: none;
   }
 
   .controlButton:active .controlGlass,

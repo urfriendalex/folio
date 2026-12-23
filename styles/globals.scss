@@ -653,6 +653,17 @@ html.is-overlay-toolbar-out [data-overlay-toolbar-slide="true"] {
   transition-timing-function: var(--ease-move);
 }
 
+/* An opened gallery item: the page stays in place, so sliding out of view is all there is to do. */
+html.is-gallery-focus body {
+  touch-action: none;
+}
+
+html.is-gallery-focus [data-overlay-toolbar-slide="true"] {
+  transform: translate3d(0, var(--gallery-toolbar-exit-y, 100vh), 0);
+  transition-duration: 460ms;
+  transition-timing-function: var(--ease-move);
+}
+
 /* Return from the nearest edge after the sticky boundary. Keep opacity/filter off
    the toolbar ancestor so each glass button can still sample the page behind it. */
 html [data-overlay-toolbar-slide="true"][data-overlay-toolbar-detached="true"] {
