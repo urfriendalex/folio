@@ -435,6 +435,8 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
       const target = event.target;
       if (target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable='true']")) return;
       if (document.documentElement.classList.contains("is-overlay-open")) return;
+      /* On one of the gallery's own buttons, Space presses that button. */
+      if (event.key === " " && target instanceof Node && focusLayerRef.current?.contains(target)) return;
       const stage = stageRef.current;
       /* Arrows look around a zoomed picture first; from its edge, a new press moves on to the next item. */
       const arrow = (direction: -1 | 1) => {
@@ -662,8 +664,10 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
     if (event.key !== "Enter" && event.key !== " ") return;
     const index = Number(event.currentTarget.dataset.galleryIndex);
     if (!Number.isInteger(index) || mode !== "gl") return;
+    /* The opened item's box keeps the keyboard focus: Space goes on from here to the next item. */
+    if (focused && event.key === " ") return;
     event.preventDefault();
-    enterFocus(index);
+    if (!focused) enterFocus(index);
   };
 
   /*
