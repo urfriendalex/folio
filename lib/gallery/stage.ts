@@ -2,7 +2,7 @@ import { Mesh, Plane, Program, Renderer, Texture, Transform } from "ogl";
 import type { ProjectMediaAsset, ProjectMediaSlot } from "@/content/projects/types";
 import { getGalleryCanvas } from "./canvasRegistry";
 import { bendEdge, DEFAULT_EDGE, edgeBend, edgeShapeIndex, type EdgeStyle } from "./edges";
-import { galleryAsset, galleryStillSrc, optimizedImageUrl } from "./media";
+import { galleryAsset, galleryStillSrc, optimizedImageUrl, previewImageUrl } from "./media";
 import { discardPicture, loadImage, loadPicture, type Picture } from "./pictures";
 import { clamp, rubber, snapSpring, spring, stepSpring, unrubber, VelocityTracker, type Spring } from "./physics";
 import { GALLERY_FRAGMENT, GALLERY_VERTEX } from "./shaders";
@@ -16,9 +16,10 @@ export type GalleryItemInput = {
 export type GalleryAttachOptions = {
   mobile: boolean;
   reducedMotion: boolean;
-  /** A preview is flying in for item 0: keep that plane hidden until `showItem(0)`. */
-  holdFirst?: boolean;
 };
+
+/** What of an item is there to be drawn: its small copy, or the picture itself. */
+export type GalleryItemStage = "preview" | "picture";
 
 export type GalleryInsets = { top: number; bottom: number; side: number };
 
@@ -36,6 +37,9 @@ const ZOOM_MAX = 3;
 const LOAD_DISTANCE = 2;
 const RELEASE_DISTANCE = 4;
 const MAX_CONCURRENT_LOADS = 3;
+const MAX_CONCURRENT_PREVIEWS = 6;
+/** How long a picture takes to come in over what stood in for it, when somebody was looking at that. */
+const DISSOLVE_S = 0.3;
 const MAX_PLAYING_VIDEOS = 2;
 /** Longest frame step fed to the dampers; a tab coming back from the background must not jump. */
 const MAX_DT = 1 / 20;
@@ -112,6 +116,9 @@ class GalleryPlane {
   readonly asset: ProjectMediaAsset;
   readonly mesh: Mesh;
   tone: Texture | null = null;
+  /** The small copy, from early on until the gallery closes. */
+  preview: Texture | null = null;
+  previewState: "none" | "loading" | "ready" | "failed" = "none";
   still: Texture | null = null;
   stillState: "none" | "loading" | "ready" = "none";
   stillWidth = 0;
@@ -130,10 +137,15 @@ class GalleryPlane {
   /** Distance from the screen in viewport heights (0 = on screen). */
   distance = Infinity;
 
+  /** How much of the small copy and of the picture has come in, 0 to 1. */
+  previewed = 0;
   loaded = 0;
+  /** Its stand-in has been on screen: the picture dissolves in over it. If not, it is simply there. */
+  awaited = false;
   alpha = 0;
   appear = 0;
   appearDelay = 0;
+  /** Not drawn yet: the page or a flight still shows the item. */
   held = false;
   focusWeight = 0;
   /** Zoom, and how far the zoomed picture's centre is from the free area's centre, in CSS px. */
@@ -220,6 +232,7 @@ export class GalleryStage {
   /** Which way the gesture has been going lately, to tell a pull down from a sideways pan. */
   private drift = { x: 0, y: 0 };
   private pendingStills: StillUpload[] = [];
+  private pendingPreviews: GalleryPlane[] = [];
   private canvasHeight = 1;
   private overscan = 0;
   /** Where the canvas starts in the viewport: 0 when fixed, minus the overscan when it scrolls along. */
@@ -231,11 +244,12 @@ export class GalleryStage {
   private strained = false;
   private emitted = "";
   private activeLoads = 0;
+  private activePreviews = 0;
   private lost = false;
   private attachedAt = 0;
   private listeners = new Set<(state: GalleryViewState) => void>();
   private failListeners = new Set<() => void>();
-  private readyListeners = new Set<(index: number) => void>();
+  private readyListeners = new Set<(index: number, stage: GalleryItemStage) => void>();
   private pageListeners = new Set<() => void>();
   private toldPage = 0;
   /** The clip whose picture was sent last, so that two playing at once take turns. */
@@ -273,6 +287,7 @@ export class GalleryStage {
       cullFace: false,
       uniforms: {
         tMap: { value: this.blank },
+        tPreview: { value: this.blank },
         tTone: { value: this.blank },
         uViewport: { value: [1, 1] },
         uCanvas: { value: [1, 0] },
@@ -283,6 +298,7 @@ export class GalleryStage {
         uDpr: { value: 1 },
         uSpread: { value: 0 },
         uMedia: { value: [1, 1] },
+        uPreview: { value: 0 },
         uLoaded: { value: 0 },
         uAlpha: { value: 0 },
         uRadius: { value: 0 },
@@ -301,6 +317,7 @@ export class GalleryStage {
      Public API
      ---------------------------------------------------------------------------------------------- */
 
+  /** The first item is already on the page, or flying in: it stays out until `showItem(0)`. */
   attach(items: GalleryItemInput[], options: GalleryAttachOptions) {
     this.detach();
     this.options = options;
@@ -313,7 +330,7 @@ export class GalleryStage {
     this.planes = items.map((item, index) => {
       const plane = new GalleryPlane(index, item.el, item.media, options.mobile, this.geometry, this.program);
       plane.appearDelay = options.reducedMotion ? 0 : Math.min(index, 4) * APPEAR_STAGGER_S;
-      plane.held = Boolean(options.holdFirst && index === 0);
+      plane.held = index === 0;
       plane.radius = Number.parseFloat(getComputedStyle(item.el).borderTopLeftRadius) || 0;
       plane.mesh.onBeforeRender(() => this.applyUniforms(plane));
       plane.mesh.setParent(this.scene);
@@ -331,6 +348,7 @@ export class GalleryStage {
     this.planes = [];
     this.pendingStills.forEach((upload) => this.dropUpload(upload));
     this.pendingStills = [];
+    this.pendingPreviews = [];
     this.focusIndex = null;
     this.gesture = null;
     this.spilling = false;
@@ -360,11 +378,12 @@ export class GalleryStage {
     this.invalidate();
   }
 
-  /** Shows a held plane at once, fully drawn (the landing of a flight). */
-  showItem(index: number) {
+  /** Draws a held item from now on. `awaited`: so far only its stand-in was to be seen. */
+  showItem(index: number, awaited = false) {
     const plane = this.planes[index];
-    if (!plane) return;
+    if (!plane?.held) return;
     plane.held = false;
+    plane.awaited = awaited;
     plane.appear = 1;
     plane.alpha = 1;
     plane.appearDelay = 0;
@@ -801,7 +820,7 @@ export class GalleryStage {
     };
   }
 
-  onItemReady(listener: (index: number) => void) {
+  onItemReady(listener: (index: number, stage: GalleryItemStage) => void) {
     this.readyListeners.add(listener);
     return () => {
       this.readyListeners.delete(listener);
@@ -943,10 +962,11 @@ export class GalleryStage {
       rect.cy += (1 - plane.appear) * (reduced ? 0 : APPEAR_RISE_PX);
       plane.alpha = plane.held ? 0 : plane.appear;
 
-      const loadedTarget = this.planeHasRealTexture(plane) ? 1 : 0;
-      plane.loaded = reduced ? loadedTarget : damp(plane.loaded, loadedTarget, 5, dt);
-      if (!settled(plane.loaded, loadedTarget, 0.002)) busy = true;
-      else plane.loaded = loadedTarget;
+      /* What nobody has been waiting for is simply there. */
+      const step = plane.awaited && !reduced ? dt / DISSOLVE_S : 1;
+      plane.previewed = plane.previewState === "ready" ? Math.min(1, plane.previewed + step) : 0;
+      plane.loaded = this.planeHasRealTexture(plane) ? Math.min(1, plane.loaded + step) : 0;
+      if ((plane.previewed > 0 && plane.previewed < 1) || (plane.loaded > 0 && plane.loaded < 1)) busy = true;
 
       plane.bend = this.bend * (1 - plane.focusWeight);
       plane.rect = rect;
@@ -954,10 +974,13 @@ export class GalleryStage {
       const gap = Math.max(0, Math.abs(rect.cy - this.height / 2) - rect.h / 2);
       plane.distance = gap / Math.max(1, this.height);
       plane.mesh.visible = plane.alpha > 0.001 && plane.distance < 0.75;
+      if (plane.loaded === 1) plane.awaited = false;
+      else if (plane.distance === 0 && plane.alpha > 0.05) plane.awaited = true;
     }
 
     this.manageTextures();
-    const uploading = this.uploadStills(moving);
+    this.managePreviews();
+    const uploading = this.uploadPreview() || this.uploadStills(moving);
     if (this.manageVideos()) busy = true;
     if (this.refreshVideos(uploading)) busy = true;
     return busy || uploading;
@@ -986,6 +1009,7 @@ export class GalleryStage {
     const uniforms = this.program.uniforms;
     const texture = plane.videoReady && plane.videoTexture ? plane.videoTexture : plane.still;
     uniforms.tMap.value = texture ?? this.blank;
+    uniforms.tPreview.value = plane.previewState === "ready" && plane.preview ? plane.preview : this.blank;
     uniforms.tTone.value = plane.tone ?? this.blank;
     uniforms.uViewport.value = [this.width, this.height];
     uniforms.uCanvas.value = [this.canvasHeight, this.canvasTop];
@@ -996,6 +1020,7 @@ export class GalleryStage {
     uniforms.uDpr.value = this.renderer.dpr;
     uniforms.uSpread.value = this.videoSpread(plane, texture);
     uniforms.uMedia.value = [plane.asset.width, plane.asset.height];
+    uniforms.uPreview.value = plane.previewed;
     uniforms.uLoaded.value = texture ? plane.loaded : 0;
     uniforms.uAlpha.value = plane.alpha;
     uniforms.uRadius.value = Math.min(plane.radius, plane.rect.w / 2, plane.rect.h / 2);
@@ -1040,6 +1065,11 @@ export class GalleryStage {
     return { x: halfW + (x - halfW) * bent.scale, y: halfH - bent.y * halfH, scale: bent.scale };
   }
 
+  /** How strong the edge shape is while the page scrolls this fast (px/s). */
+  private bendAt(speed: number) {
+    return this.options.reducedMotion ? 0 : edgeBend(this.edge, speed, this.options.mobile);
+  }
+
   private focusedPlane() {
     return this.focusIndex === null ? null : this.planes[this.focusIndex] ?? null;
   }
@@ -1064,11 +1094,6 @@ export class GalleryStage {
   /* ----------------------------------------------------------------------------------------------
      Textures
      ---------------------------------------------------------------------------------------------- */
-
-  /** How strong the edge shape is while the page scrolls this fast (px/s). */
-  private bendAt(speed: number) {
-    return this.options.reducedMotion ? 0 : edgeBend(this.edge, speed, this.options.mobile);
-  }
 
   private planeHasRealTexture(plane: GalleryPlane) {
     return (plane.videoReady && plane.videoTexture !== null) || plane.stillState === "ready";
@@ -1096,6 +1121,57 @@ export class GalleryStage {
         plane.tone = this.blank;
         this.invalidate();
       });
+  }
+
+  /**
+   * The small copies: of what is on screen right away, as that is quicker than the picture, and of all the
+   * others once the first picture is in. They are a few KB each, so from then on nothing the visitor
+   * scrolls or jumps to is a patch of colour.
+   */
+  private managePreviews() {
+    const settledIn = this.planes.some((plane) => plane.stillState === "ready");
+    const wanted = this.planes
+      .filter((plane) => plane.previewState === "none" && (settledIn || plane.distance === 0))
+      .sort((a, b) => a.distance - b.distance);
+    for (const plane of wanted) {
+      if (this.activePreviews >= MAX_CONCURRENT_PREVIEWS) break;
+      const src = galleryStillSrc(plane.media, plane.asset);
+      if (!src) {
+        plane.previewState = "failed";
+        continue;
+      }
+      plane.previewState = "loading";
+      this.activePreviews += 1;
+      loadImage(previewImageUrl(src, this.options.mobile))
+        .then((image) => {
+          if (!this.planes.includes(plane)) return;
+          plane.preview = new Texture(this.gl, {
+            image,
+            generateMipmaps: false,
+            minFilter: this.gl.LINEAR,
+            magFilter: this.gl.LINEAR,
+            flipY: false,
+          });
+          this.pendingPreviews.push(plane);
+        })
+        .catch(() => {
+          plane.previewState = "failed";
+        })
+        .finally(() => {
+          this.activePreviews = Math.max(0, this.activePreviews - 1);
+          this.invalidate();
+        });
+    }
+  }
+
+  /** One per frame, ahead of the pictures: each is quick, and it is what shows until they are there. */
+  private uploadPreview() {
+    const plane = this.pendingPreviews.shift();
+    if (!plane?.preview) return false;
+    plane.preview.update();
+    plane.previewState = "ready";
+    if (plane.index === 0) this.readyListeners.forEach((listener) => listener(0, "preview"));
+    return true;
   }
 
   /** Enough pixels for the item both at rest and opened, so opening it never shows a soft picture. */
@@ -1193,7 +1269,7 @@ export class GalleryStage {
     if (swap) plane.zoomStillState = "ready";
     this.releaseTexture(previous);
     if (!swap && (plane.index === 0 || plane.index === this.focusIndex)) {
-      this.readyListeners.forEach((listener) => listener(plane.index));
+      this.readyListeners.forEach((listener) => listener(plane.index, "picture"));
     }
     return true;
   }
@@ -1296,7 +1372,7 @@ export class GalleryStage {
     this.lastRefreshed = next.index;
     if (!next.videoReady) {
       next.videoReady = true;
-      if (next.index === 0 || next.index === this.focusIndex) this.readyListeners.forEach((listener) => listener(next.index));
+      if (next.index === 0 || next.index === this.focusIndex) this.readyListeners.forEach((listener) => listener(next.index, "picture"));
     }
     return stale.length > 1;
   }
@@ -1373,8 +1449,10 @@ export class GalleryStage {
   private disposePlane(plane: GalleryPlane) {
     this.releaseVideo(plane);
     this.releaseTexture(plane.still);
+    this.releaseTexture(plane.preview);
     if (plane.tone !== this.blank) this.releaseTexture(plane.tone);
     plane.still = null;
+    plane.preview = null;
     plane.tone = null;
     plane.stillState = "none";
     plane.mesh.setParent(null);

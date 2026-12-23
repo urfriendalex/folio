@@ -10,7 +10,7 @@ import {
   type RefObject,
 } from "react";
 import type { ProjectMediaSlot } from "@/content/projects/types";
-import { galleryAsset, galleryStillSrc } from "@/lib/gallery/media";
+import { galleryAsset, galleryStillSrc, previewImageUrl } from "@/lib/gallery/media";
 import { clamp, snapSpring, spring, stepSpring } from "@/lib/gallery/physics";
 import type { GalleryStage } from "@/lib/gallery/stage";
 import styles from "./GalleryMarks.module.scss";
@@ -18,7 +18,7 @@ import styles from "./GalleryMarks.module.scss";
 /** The box a preview fits in, in CSS px. */
 const PREVIEW_WIDTH = 192;
 const PREVIEW_HEIGHT = 160;
-/** The previews load this long after an item was opened, so that they are there once somebody points at them. */
+/** The previews are put on the page this long after an item was opened: ahead of the pointer, clear of the opening. */
 const PRELOAD_DELAY_MS = 700;
 
 /**
@@ -180,7 +180,7 @@ export function GalleryMarks({ media, labels, current, zoomed, reducedMotion, st
   useEffect(() => {
     if (!visible || loadPreviews) return undefined;
     const timer = window.setTimeout(() => {
-      /* Left out by the styles on touch screens: nothing to load there. */
+      /* Left out by the styles on touch screens: nobody points at them there. */
       if (navRef.current?.offsetWidth) setLoadPreviews(true);
     }, PRELOAD_DELAY_MS);
     return () => window.clearTimeout(timer);
@@ -272,8 +272,9 @@ export function GalleryMarks({ media, labels, current, zoomed, reducedMotion, st
               }
             >
               <Image
-                src={src}
+                src={previewImageUrl(src, false)}
                 alt=""
+                unoptimized
                 width={Math.round(asset.width * scale)}
                 height={Math.round(asset.height * scale)}
                 loading="eager"

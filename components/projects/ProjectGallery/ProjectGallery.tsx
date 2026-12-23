@@ -24,7 +24,7 @@ import {
   type GalleryFlight,
 } from "@/lib/gallery/flight";
 import { clamp } from "@/lib/gallery/physics";
-import type { GalleryStage, GalleryViewState } from "@/lib/gallery/stage";
+import type { GalleryItemStage, GalleryStage, GalleryViewState } from "@/lib/gallery/stage";
 import { PROJECT_MEDIA_MOBILE_QUERY, PROJECT_STILL_IMAGE_SIZES } from "@/lib/projectMedia";
 import { getLenis } from "@/lib/smoothScroll";
 import { GalleryEdgePicker } from "./GalleryEdgePicker";
@@ -148,6 +148,12 @@ function nextFrame() {
   return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 }
 
+/** Wait until the element has finished fading, along with everything in it. */
+function fadesDone(element: HTMLElement) {
+  const fades = element.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSTransition);
+  return Promise.allSettled(fades.map((fade) => fade.finished));
+}
+
 /**
  * The project media as one WebGL slider: a bounded vertical column that bends at the screen edges,
  * with a focus mode in place of a separate viewer. The DOM keeps a box per item (layout, keyboard,
@@ -242,29 +248,39 @@ export function ProjectGallery({ project, edgePicker = false }: ProjectGalleryPr
 
         stageRef.current = stage;
         const flight = flightRef.current;
-        stage.attach(items, { mobile, reducedMotion, holdFirst: Boolean(flight) });
+        stage.attach(items, { mobile, reducedMotion });
         setMode("gl");
 
+        /* The page shows the first item until the stage can. Once visitors have seen the picture itself, it
+           must not go back to a stand-in, so then the stage waits for its own copy and takes over unnoticed. */
+        const handOver = async (awaited: boolean) => {
+          stage.showItem(0, awaited);
+          await nextFrame();
+          if (!cancelled) setFirstDrawn(true);
+        };
+        const takeOverFirst = async (ready: GalleryItemStage) => {
+          if (flightRef.current) return;
+          const shown = items[0].el.querySelector<HTMLElement>("[data-revealed='true']");
+          if (shown && ready === "preview") return;
+          if (shown) await fadesDone(shown);
+          if (!cancelled) await handOver(!shown);
+        };
+
         detachListeners = [
-          stage.onChange((state) => setView(state)),
+          stage.onChange((state) => {
+            setView(state);
+            /* Opened before all that: from here on only the stage can show it. */
+            if (state.focus !== null && !flightRef.current) void handOver(!stage.isItemReady(0));
+          }),
           stage.onFail(fallBackToDom),
-          stage.onItemReady((index) => {
-            if (index === 0) {
-              nextFrame().then(() => {
-                if (!cancelled) setFirstDrawn(true);
-              });
-            }
+          stage.onItemReady((index, ready) => {
+            if (index === 0) void takeOverFirst(ready);
           }),
         ];
+        if (stage.isItemReady(0)) void takeOverFirst("picture");
         const reopen = reopenRef.current;
         reopenRef.current = null;
         if (reopen !== null && focusHistoryRef.current) stage.setFocus(reopen);
-
-        if (stage.isItemReady(0)) {
-          nextFrame().then(() => {
-            if (!cancelled) setFirstDrawn(true);
-          });
-        }
 
         if (flight) {
           const target = stage.landingRect(0);
@@ -272,7 +288,7 @@ export function ProjectGallery({ project, edgePicker = false }: ProjectGalleryPr
             dismissGhost(flight);
             flightRef.current = null;
             setFlightActive(false);
-            stage.showItem(0);
+            void handOver(true);
             return;
           }
           flyGhostTo(flight, target)
@@ -282,8 +298,7 @@ export function ProjectGallery({ project, edgePicker = false }: ProjectGalleryPr
                 await new Promise((resolve) => window.setTimeout(resolve, 50));
               }
               if (cancelled) return;
-              stage.showItem(0);
-              await nextFrame();
+              await handOver(false);
               await nextFrame();
               if (cancelled) return;
               dismissGhost(flight);

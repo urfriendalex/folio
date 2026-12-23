@@ -59,11 +59,14 @@ export const GALLERY_FRAGMENT = /* glsl */ `
 precision highp float;
 
 uniform sampler2D tMap;
+uniform sampler2D tPreview;
 uniform sampler2D tTone;
 uniform vec2 uPlane;
 uniform float uDpr;
 uniform vec2 uMedia;
 uniform float uSpread;
+/* How much of the small copy, and of the picture itself, has come in: 0 to 1. */
+uniform float uPreview;
 uniform float uLoaded;
 uniform float uAlpha;
 uniform float uRadius;
@@ -100,17 +103,22 @@ float hash(vec2 p) {
   return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
 }
 
+/* The cells flip one by one while progress goes from 0 to 1. */
+float dissolve(float noise, float progress) {
+  return smoothstep(noise - 0.2, noise + 0.2, progress * 1.4 - 0.2);
+}
+
 void main() {
   /* Textures are stored top row first, as pictures come: turning them over on upload costs time. */
   vec2 uv = coverUv(vec2(vUv.x, 1.0 - vUv.y));
   vec3 color = media(uv);
 
-  /* Dissolve from the 4x4 tone to the real still in coarse cells, so nothing pops in. */
+  /* Until the picture is there: its 4x4 tone, then its small copy. Each comes in over the one before in
+     coarse cells, so nothing pops in. */
   if (uLoaded < 1.0) {
-    vec3 tone = texture2D(tTone, uv).rgb;
     float noise = hash(floor(vUv * vec2(24.0, 24.0 * uPlane.y / max(uPlane.x, 1.0))));
-    float reveal = smoothstep(noise - 0.2, noise + 0.2, uLoaded * 1.4 - 0.2);
-    color = mix(tone, color, reveal);
+    vec3 stand = mix(texture2D(tTone, uv).rgb, texture2D(tPreview, uv).rgb, dissolve(noise, uPreview));
+    color = mix(stand, color, dissolve(noise, uLoaded));
   }
 
   vec2 local = (vUv - 0.5) * uPlane;
