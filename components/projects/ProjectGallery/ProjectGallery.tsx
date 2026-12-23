@@ -48,6 +48,8 @@ const SCROLL_RESTORATION_WAIT_MS = 400;
 const CONTROLS_GAP_PX = 12;
 /** How much of the screen an arrow key moves a zoomed picture by. */
 const KEY_PAN_RATIO = 0.25;
+/** From this width up an opened item leaves a wider strip at each side. */
+const MARKS_WIDE_PX = 1200;
 /** How long a landed flight waits for the first item's real texture before handing over anyway. */
 const FLIGHT_TEXTURE_WAIT_MS = 1500;
 const FOCUS_ROOT_CLASS = "is-gallery-focus";
@@ -80,10 +82,10 @@ type GalleryMode = "pending" | "gl" | "dom";
 
 type ProjectGalleryProps = {
   project: ProjectEntry;
-};
-
   /** Preview deployments only: offers the screen edge styles to choose from. */
   edgePicker?: boolean;
+};
+
 type PointerState = {
   startX: number;
   startY: number;
@@ -154,6 +156,7 @@ function nextFrame() {
 export function ProjectGallery({ project, edgePicker = false }: ProjectGalleryProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const itemRefs = useRef<(HTMLElement | null)[]>([]);
+  const focusLayerRef = useRef<HTMLDivElement | null>(null);
   const controlsRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<GalleryStage | null>(null);
   const flightRef = useRef<GalleryFlight | null>(null);
@@ -323,7 +326,10 @@ export function ProjectGallery({ project, edgePicker = false }: ProjectGalleryPr
     const header = document.querySelector<HTMLElement>("[data-app-navbar]");
     const top = (header?.offsetHeight ?? 72) + CONTROLS_GAP_PX;
     const bottom = Number.parseFloat(getComputedStyle(controls).bottom) + controls.offsetHeight + CONTROLS_GAP_PX;
-    const side = window.innerWidth < 768 ? 12 : 32;
+    /* With a mouse the strip at the side holds the marks; most screens are too low for it to cost any size. */
+    const marks = window.innerWidth >= MARKS_WIDE_PX && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    const side = window.innerWidth < 768 ? 12 : marks ? 64 : 32;
+    focusLayerRef.current?.style.setProperty("--gallery-side", `${side}px`);
     stage.setInsets({ top, bottom, side });
   }, []);
 
@@ -504,7 +510,6 @@ export function ProjectGallery({ project, edgePicker = false }: ProjectGalleryPr
    * the momentum a trackpad keeps sending afterwards is ignored until it fades or a new swipe begins.
    * A zoomed picture stops at its edge in the same way: only a new push from there moves on.
    */
-  const focusLayerRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const layer = focusLayerRef.current;
     if (!focused || !layer) return undefined;
@@ -881,13 +886,13 @@ export function ProjectGallery({ project, edgePicker = false }: ProjectGalleryPr
         })}
       </section>
 
+      {glMode && edgePicker ? <GalleryEdgePicker stageRef={stageRef} hidden={focused} /> : null}
+
       {glMode ? (
         <div
           ref={focusLayerRef}
           className={styles.focusLayer}
           data-active={focused ? "true" : undefined}
-      {glMode && edgePicker ? <GalleryEdgePicker stageRef={stageRef} hidden={focused} /> : null}
-
           aria-hidden={focused ? undefined : true}
           onPointerDown={focused ? handleLayerPointerDown : undefined}
           onPointerMove={focused ? handleLayerPointerMove : undefined}
@@ -975,6 +980,8 @@ export function ProjectGallery({ project, edgePicker = false }: ProjectGalleryPr
             labels={media.map((item, index) => itemLabel(project, item, index))}
             current={focusIndex}
             zoomed={view.zoomed}
+            reducedMotion={reducedMotion}
+            stageRef={stageRef}
             onPick={(index) => stageRef.current?.setFocus(index)}
           />
           <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
