@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { SmoothScrollProvider } from "@/components/Scroll/SmoothScrollProvider";
 import { Footer } from "@/components/layout/Footer/Footer";
 import { Navbar, NavbarGradientBlur } from "@/components/layout/Navbar/Navbar";
+import { GalleryCanvasHost } from "@/components/gallery/GalleryCanvasHost";
 import { RouteTransition } from "@/components/navigation/RouteTransition";
 import { ExploreCueProvider } from "@/components/ui/ExploreCue/ExploreCueProvider";
 import { OverlayProvider } from "@/components/ui/Overlay/OverlayProvider";
@@ -30,6 +31,7 @@ export function AppShell({ children }: AppShellProps) {
               <Navbar />
             </div>
             <main data-app-main="true" className={styles.main}>
+              <GalleryCanvasHost />
               {children}
             </main>
             <div

@@ -119,6 +119,7 @@ export default async function ProjectRoute({ params }: RouteProps) {
         project={project}
         previousProject={{ slug: previous.slug, title: previous.title }}
         nextProject={{ slug: next.slug, title: next.title }}
+        edgePicker={process.env.VERCEL_ENV === "preview"}
       />
       {/* The overview is the single interactive presentation. Keep readable project
           details available only when scripts cannot open it. */}
