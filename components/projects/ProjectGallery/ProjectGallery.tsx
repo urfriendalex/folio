@@ -27,6 +27,7 @@ import { clamp } from "@/lib/gallery/physics";
 import type { GalleryStage, GalleryViewState } from "@/lib/gallery/stage";
 import { PROJECT_MEDIA_MOBILE_QUERY, PROJECT_STILL_IMAGE_SIZES } from "@/lib/projectMedia";
 import { getLenis } from "@/lib/smoothScroll";
+import { GalleryEdgePicker } from "./GalleryEdgePicker";
 import { GalleryMarks } from "./GalleryMarks";
 import styles from "./ProjectGallery.module.scss";
 
@@ -81,6 +82,8 @@ type ProjectGalleryProps = {
   project: ProjectEntry;
 };
 
+  /** Preview deployments only: offers the screen edge styles to choose from. */
+  edgePicker?: boolean;
 type PointerState = {
   startX: number;
   startY: number;
@@ -148,7 +151,7 @@ function nextFrame() {
  * with a focus mode in place of a separate viewer. The DOM keeps a box per item (layout, keyboard,
  * screen readers, and the plain gallery when WebGL is unavailable); the stage draws over those boxes.
  */
-export function ProjectGallery({ project }: ProjectGalleryProps) {
+export function ProjectGallery({ project, edgePicker = false }: ProjectGalleryProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const itemRefs = useRef<(HTMLElement | null)[]>([]);
   const controlsRef = useRef<HTMLDivElement | null>(null);
@@ -883,6 +886,8 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
           ref={focusLayerRef}
           className={styles.focusLayer}
           data-active={focused ? "true" : undefined}
+      {glMode && edgePicker ? <GalleryEdgePicker stageRef={stageRef} hidden={focused} /> : null}
+
           aria-hidden={focused ? undefined : true}
           onPointerDown={focused ? handleLayerPointerDown : undefined}
           onPointerMove={focused ? handleLayerPointerMove : undefined}

@@ -1,0 +1,43 @@
+/* Preview deployments only, see the component. */
+.picker {
+  position: fixed;
+  z-index: 3;
+  top: calc(var(--header-height) + 0.5rem);
+  left: 50%;
+  display: flex;
+  padding: 0.2rem;
+  border: 1px solid color-mix(in srgb, var(--overlay-immersive-fg) 20%, transparent);
+  border-radius: var(--radius-panel-sm);
+  background: color-mix(in srgb, var(--bg-color) 62%, transparent);
+  -webkit-backdrop-filter: var(--overlay-immersive-backdrop-filter);
+  backdrop-filter: var(--overlay-immersive-backdrop-filter);
+  transform: translateX(-50%);
+}
+
+.picker[hidden] {
+  display: none;
+}
+
+.option {
+  appearance: none;
+  min-height: 2.25rem;
+  padding: 0 0.6rem;
+  border: 0;
+  border-radius: calc(var(--radius-panel-sm) - 0.2rem);
+  background: transparent;
+  color: var(--fg-color);
+  font-family: var(--font-pixel-square-stack);
+  font-size: 0.62rem;
+  letter-spacing: var(--tracking-label-sm);
+  cursor: pointer;
+}
+
+.option[aria-pressed="true"] {
+  background: var(--fg-color);
+  color: var(--bg-color);
+}
+
+.option:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}

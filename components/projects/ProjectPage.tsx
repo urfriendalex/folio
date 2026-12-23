@@ -66,9 +66,12 @@ type ProjectPageProps = {
   nextProject: ProjectSiblingLink;
   previousProject: ProjectSiblingLink;
   project: ProjectEntry;
+  /** Preview deployments only, see `ProjectGallery`. */
+  edgePicker?: boolean;
 };
 
 export function ProjectPage({
+  edgePicker,
   nextProject,
   previousProject,
   project,
@@ -404,7 +407,7 @@ export function ProjectPage({
       >
         <ProjectFullInfoOverlay project={project} contentVisible={overviewContentVisible} />
       </Overlay>
-      <ProjectGallery project={project} />
+      <ProjectGallery project={project} edgePicker={edgePicker} />
 
       <div
         className={styles.toolbarShell}

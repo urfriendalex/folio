@@ -1,6 +1,7 @@
 import { Mesh, Plane, Program, Renderer, Texture, Transform } from "ogl";
 import type { ProjectMediaAsset, ProjectMediaSlot } from "@/content/projects/types";
 import { getGalleryCanvas } from "./canvasRegistry";
+import { bendEdge, DEFAULT_EDGE, EDGE_STYLES, type EdgeStyle } from "./edges";
 import { galleryAsset, galleryStillSrc, optimizedImageUrl } from "./media";
 import { clamp, rubber, snapSpring, spring, stepSpring, unrubber, VelocityTracker, type Spring } from "./physics";
 import { GALLERY_FRAGMENT, GALLERY_VERTEX } from "./shaders";
@@ -200,6 +201,7 @@ export class GalleryStage {
   private velocity = 0;
   private bendBase = 0.22;
   private bend = 0.22;
+  private edge: EdgeStyle = DEFAULT_EDGE;
   private width = 1;
   private height = 1;
   private focusIndex: number | null = null;
@@ -240,6 +242,8 @@ export class GalleryStage {
   private listeners = new Set<(state: GalleryViewState) => void>();
   private failListeners = new Set<() => void>();
   private readyListeners = new Set<(index: number) => void>();
+  private pageListeners = new Set<() => void>();
+  private toldPage = 0;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = new Renderer({
@@ -277,14 +281,13 @@ export class GalleryStage {
         uCanvas: { value: [1, 0] },
         uRect: { value: [0, 0, 1, 1] },
         uBend: { value: 0 },
-        uPersp: { value: 1000 },
+        uEdge: { value: EDGE_STYLES.indexOf(DEFAULT_EDGE) },
         uPlane: { value: [1, 1] },
         uDpr: { value: 1 },
         uSpread: { value: 0 },
         uMedia: { value: [1, 1] },
         uLoaded: { value: 0 },
         uAlpha: { value: 0 },
-        uShift: { value: 0 },
         uRadius: { value: 0 },
         uEdgeFade: { value: 1 },
       },
@@ -386,8 +389,7 @@ export class GalleryStage {
     const top = this.project(cx, box.top, this.bendBase);
     const bottom = this.project(cx, box.bottom, this.bendBase);
     const middle = this.project(cx, box.top + box.height / 2, this.bendBase);
-    const scale = this.project(cx + 1, box.top + box.height / 2, this.bendBase).x - middle.x;
-    const width = box.width * scale;
+    const width = box.width * middle.scale;
     return { left: middle.x - width / 2, top: top.y, width, height: bottom.y - top.y };
   }
 
@@ -747,15 +749,35 @@ export class GalleryStage {
     for (let i = this.planes.length - 1; i >= 0; i -= 1) {
       const plane = this.planes[i];
       if (plane.alpha < 0.2) continue;
-      const top = this.project(plane.rect.cx, plane.rect.cy - plane.rect.h / 2, plane.bend);
-      const bottom = this.project(plane.rect.cx, plane.rect.cy + plane.rect.h / 2, plane.bend);
-      if (y < top.y || y > bottom.y) continue;
-      const scale = this.project(plane.rect.cx + 1, y, plane.bend).x - this.project(plane.rect.cx, y, plane.bend).x;
-      const halfWidth = (plane.rect.w / 2) * scale;
-      const centerX = this.project(plane.rect.cx, y, plane.bend).x;
-      if (Math.abs(x - centerX) <= halfWidth) return i;
+      const { cx, cy, w, h } = plane.rect;
+      const top = this.project(cx, cy - h / 2, plane.bend).y;
+      const bottom = this.project(cx, cy + h / 2, plane.bend).y;
+      if (y < top || y > bottom || bottom - top < 1) continue;
+      const middle = this.project(cx, cy - h / 2 + (h * (y - top)) / (bottom - top), plane.bend);
+      if (Math.abs(x - middle.x) <= (w / 2) * middle.scale) return i;
     }
     return null;
+  }
+
+  /** Which item is in the middle of an opened gallery, fractions included while it moves. */
+  get pagePosition() {
+    return this.page.x;
+  }
+
+  /** Called in every frame in which that changed. */
+  onPage(listener: () => void) {
+    this.pageListeners.add(listener);
+    return () => {
+      this.pageListeners.delete(listener);
+    };
+  }
+
+  /** The new shape grows out of a flat column. */
+  setEdge(style: EdgeStyle) {
+    if (style === this.edge) return;
+    this.edge = style;
+    if (!this.options.reducedMotion) this.bend = 0;
+    this.invalidate();
   }
 
   viewState(): GalleryViewState {
@@ -874,6 +896,10 @@ export class GalleryStage {
       else if (stepSpring(this.page, this.pageTarget, this.pageOmega, dt)) busy = true;
     }
     const page = clamp(this.page.x, 0, last);
+    if (this.page.x !== this.toldPage) {
+      this.toldPage = this.page.x;
+      this.pageListeners.forEach((listener) => listener());
+    }
 
     /* Rest rects first: every plane mirrors its in-flow box. */
     for (const plane of this.planes) {
@@ -967,14 +993,13 @@ export class GalleryStage {
     uniforms.uCanvas.value = [this.canvasHeight, this.canvasTop];
     uniforms.uRect.value = [plane.rect.cx, plane.rect.cy, plane.rect.w, plane.rect.h];
     uniforms.uBend.value = plane.bend;
-    uniforms.uPersp.value = this.height * 1.25;
+    uniforms.uEdge.value = EDGE_STYLES.indexOf(this.edge);
     uniforms.uPlane.value = [plane.rect.w, plane.rect.h];
     uniforms.uDpr.value = this.renderer.dpr;
     uniforms.uSpread.value = this.videoSpread(plane, texture);
     uniforms.uMedia.value = [plane.asset.width, plane.asset.height];
     uniforms.uLoaded.value = texture ? plane.loaded : 0;
     uniforms.uAlpha.value = plane.alpha;
-    uniforms.uShift.value = Math.min(1, Math.abs(this.velocity) / 2600) * (1 - plane.focusWeight);
     uniforms.uRadius.value = Math.min(plane.radius, plane.rect.w / 2, plane.rect.h / 2);
     uniforms.uEdgeFade.value = this.options.reducedMotion ? 0 : 1 - plane.focusWeight;
   }
@@ -1009,16 +1034,12 @@ export class GalleryStage {
     return { cx: this.width / 2, cy: area.top + area.h / 2, w, h };
   }
 
-  /** Forward-projects a CSS-pixel point the way the vertex shader does. */
+  /** Where a CSS-pixel point is drawn, the way the vertex shader does it, and how wide things are there. */
   private project(x: number, y: number, bend: number) {
     const halfW = this.width / 2;
     const halfH = this.height / 2;
-    const cx = x - halfW;
-    const cy = halfH - y;
-    const ny = clamp(cy / halfH, -1.8, 1.8);
-    const persp = this.height * 1.25;
-    const scale = persp / (persp + bend * ny * ny * halfH);
-    return { x: halfW + cx * scale, y: halfH - cy * scale };
+    const bent = bendEdge(this.edge, (halfH - y) / halfH, bend);
+    return { x: halfW + (x - halfW) * bent.scale, y: halfH - bent.y * halfH, scale: bent.scale };
   }
 
   private focusedPlane() {

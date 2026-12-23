@@ -1,8 +1,8 @@
 /**
  * One program draws every gallery plane. Planes are laid out in CSS pixels (y down, from the top of
- * the viewport), then bent away from the viewer by their screen height and projected with a simple
- * perspective divide, so the column curls back at the top and bottom of the screen and stays flat
- * through the middle. The canvas can be taller than the viewport (touch screens draw past both edges),
+ * the viewport), then shaped by their screen height: flat through the middle, and curled, rolled,
+ * magnified or stretched towards the top and bottom of the screen (`edges.ts` has the same maths and
+ * the list of styles, in this order). The canvas can be taller than the viewport (touch screens draw past both edges),
  * so the bend is worked out in viewport pixels and only then placed on the canvas. GLSL ES 1.0 so the
  * same source runs on a WebGL 1 fallback context.
  */
@@ -15,22 +15,50 @@ uniform vec2 uViewport;
 uniform vec2 uCanvas;
 uniform vec4 uRect;
 uniform float uBend;
-uniform float uPersp;
+uniform float uEdge;
 
 varying vec2 vUv;
-varying float vScreenY;
+/* How far out a point is, for fading: 0 in the middle, 1 at the edge of the screen. */
+varying float vOut;
+
+/* From a height (0 = middle, 1 = top edge): how wide things are there, where it is drawn, how far out. */
+vec3 bendEdge(float ny) {
+  float a = abs(ny);
+  float c = min(a, 1.8);
+  if (uBend < 0.0005) return vec3(1.0, ny, a);
+  if (uEdge < 0.5) {
+    float s = 2.5 / (2.5 + uBend * c * c);
+    return vec3(s, ny * s, c * s);
+  }
+  if (uEdge < 1.5) {
+    if (a <= 0.45) return vec3(1.0, ny, a);
+    float radius = 0.62 / sqrt(uBend / 0.22);
+    float angle = min((a - 0.45) / radius, 1.5707963);
+    float s = 2.5 / (2.5 + radius * (1.0 - cos(angle)));
+    return vec3(s, sign(ny) * (0.45 + radius * sin(angle)) * s, 0.92 + (angle - 0.8) * 0.43);
+  }
+  if (uEdge < 2.5) {
+    float s = 2.5 / (2.5 - min(1.3 * uBend * c * c, 0.9));
+    return vec3(s, ny * s, a);
+  }
+  if (uEdge < 3.5) {
+    float pull = 1.5 * uBend * c * c;
+    return vec3(1.0 - min(0.3 * pull, 0.4), ny * (1.0 + pull), a);
+  }
+  return vec3(1.0, ny, a);
+}
 
 void main() {
   vec2 halfViewport = uViewport * 0.5;
   vec2 px = uRect.xy + position.xy * vec2(uRect.z, -uRect.w);
   vec2 centered = vec2(px.x - halfViewport.x, halfViewport.y - px.y);
-  float ny = clamp(centered.y / halfViewport.y, -1.8, 1.8);
-  float depth = uBend * ny * ny * halfViewport.y;
-  float scale = uPersp / (uPersp + depth);
-  float y = halfViewport.y - centered.y * scale - uCanvas.y;
-  gl_Position = vec4(centered.x * scale / halfViewport.x, 1.0 - 2.0 * y / uCanvas.x, 0.0, 1.0);
+  vec3 bent = bendEdge(centered.y / halfViewport.y);
+  float y = halfViewport.y - bent.y * halfViewport.y - uCanvas.y;
+  /* The w makes the picture narrow evenly within a strip; without it straight lines come out wavy. */
+  float w = 1.0 / bent.x;
+  gl_Position = vec4(vec2(centered.x * bent.x / halfViewport.x, 1.0 - 2.0 * y / uCanvas.x) * w, 0.0, w);
   vUv = uv;
-  vScreenY = ny * scale;
+  vOut = bent.z;
 }
 `;
 
@@ -45,12 +73,11 @@ uniform vec2 uMedia;
 uniform float uSpread;
 uniform float uLoaded;
 uniform float uAlpha;
-uniform float uShift;
 uniform float uRadius;
 uniform float uEdgeFade;
 
 varying vec2 vUv;
-varying float vScreenY;
+varying float vOut;
 
 vec2 coverUv(vec2 uv) {
   float planeRatio = uPlane.x / max(uPlane.y, 1.0);
@@ -82,14 +109,7 @@ float hash(vec2 p) {
 
 void main() {
   vec2 uv = coverUv(vUv);
-
-  /* A settled still is one texture read; the extra ones only run while they show. */
   vec3 color = media(uv);
-  if (uShift > 0.001) {
-    float shift = uShift * 0.006;
-    color.r = texture2D(tMap, uv + vec2(0.0, shift)).r;
-    color.b = texture2D(tMap, uv - vec2(0.0, shift)).b;
-  }
 
   /* Dissolve from the 4x4 tone to the real still in coarse cells, so nothing pops in. */
   if (uLoaded < 1.0) {
@@ -104,7 +124,7 @@ void main() {
   float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRadius;
   float coverage = clamp(0.5 - dist * uDpr, 0.0, 1.0);
 
-  float edge = 1.0 - uEdgeFade * smoothstep(0.92, 1.22, abs(vScreenY));
+  float edge = 1.0 - uEdgeFade * smoothstep(0.92, 1.22, vOut);
   float alpha = coverage * uAlpha * edge;
   gl_FragColor = vec4(color * alpha, alpha);
 }
