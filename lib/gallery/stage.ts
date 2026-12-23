@@ -465,12 +465,12 @@ export class GalleryStage {
         h: base.h + (fit.h - base.h) * w,
       };
 
-      /* The gaps open around whichever plane is (becoming) focused. */
+      /* The gaps open around whichever plane is (becoming) focused, and the column moves with it. */
       for (const other of this.planes) {
         if (other === plane || other.focusWeight < 0.001) continue;
         const otherFit = fitRects[other.index];
         const push = (Math.max(0, otherFit.h - other.base.h) / 2 + this.height * FOCUS_GAP_RATIO) * other.focusWeight;
-        rect.cy += plane.index < other.index ? -push : push;
+        rect.cy += (otherFit.cy - other.base.cy) * other.focusWeight + (plane.index < other.index ? -push : push);
       }
 
       /* Entrance: fade and rise, staggered, once the plane has something to show. */
