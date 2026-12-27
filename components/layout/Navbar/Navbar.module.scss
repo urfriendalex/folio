@@ -108,6 +108,14 @@
   transition: transform var(--navbar-gradient-blur-transition);
 }
 
+/* Project pages do without it: it smeared the pictures sideways under the header. Only the strip and its
+   page-coloured top edge go; the full-page blur beside them still has to fade in with the menu and the
+   overlays. `globals.scss` has the rest. */
+:global(html:has([data-project-gallery])) .gradientBlurStrip,
+:global(html:has([data-project-gallery])) .gradientBlur::before {
+  display: none;
+}
+
 .gradientBlurLayer,
 .gradientBlurAtmosphere {
   position: absolute;

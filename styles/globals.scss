@@ -556,6 +556,13 @@ html:has([data-archive-experience="true"]) [data-app-navbar-frost="true"] {
   display: none;
 }
 
+/* The pictures of a project run up behind an iPhone's clock. Safari paints that area in one flat colour
+   while anything is stuck to the top edge, even an empty box, so this one scrolls away with the page. The
+   blur strip itself is switched off in the navbar's styles. */
+html:has([data-project-gallery]) [data-app-navbar-frost="true"] {
+  position: relative;
+}
+
 html.is-work-index-route [data-app-navbar-frost="true"],
 html:has([data-work-index]) [data-app-navbar-frost="true"] {
   overflow: hidden;

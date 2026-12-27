@@ -302,7 +302,6 @@ export class GalleryStage {
         uLoaded: { value: 0 },
         uAlpha: { value: 0 },
         uRadius: { value: 0 },
-        uEdgeFade: { value: 1 },
       },
     });
 
@@ -1024,7 +1023,6 @@ export class GalleryStage {
     uniforms.uLoaded.value = texture ? plane.loaded : 0;
     uniforms.uAlpha.value = plane.alpha;
     uniforms.uRadius.value = Math.min(plane.radius, plane.rect.w / 2, plane.rect.h / 2);
-    uniforms.uEdgeFade.value = this.options.reducedMotion ? 0 : 1 - plane.focusWeight;
   }
 
   /**

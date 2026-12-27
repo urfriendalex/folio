@@ -855,6 +855,7 @@ export function ProjectGallery({ project, edgePicker = false }: ProjectGalleryPr
       <section
         ref={sectionRef}
         className={styles.gallery}
+        data-project-gallery="true"
         data-mode={mode}
         data-focused={focused ? "true" : undefined}
         aria-label={`${project.title} gallery`}
