@@ -40,7 +40,11 @@ const MAX_CONCURRENT_LOADS = 3;
 const MAX_CONCURRENT_PREVIEWS = 6;
 /** How long a picture takes to come in over what stood in for it, when somebody was looking at that. */
 const DISSOLVE_S = 0.3;
-const MAX_PLAYING_VIDEOS = 2;
+/** Clips playing at once: normally, and when the browser holds frames back. More hardly fit on a screen. */
+const MAX_PLAYING_VIDEOS = 3;
+const MAX_PLAYING_VIDEOS_LITE = 2;
+/** While the page scrolls, clips get a new picture this often between them; at rest, every frame may bring one. */
+const SCROLLING_REFRESH_MS = 1000 / 60;
 /** Longest frame step fed to the dampers; a tab coming back from the background must not jump. */
 const MAX_DT = 1 / 20;
 const APPEAR_RISE_PX = 56;
@@ -129,12 +133,14 @@ class GalleryPlane {
   videoFrameHandle = 0;
   /** The clip has moved on since its picture was last sent to the GPU. */
   videoStale = false;
-  /** The browser refused to start the clip (Low Power Mode does); wait for a tap instead of retrying. */
+  /** When that last happened, so that clips take turns. */
+  videoRefreshedAt = 0;
+  /** The browser refused to start the clip (Low Power Mode does); wait for a touch instead of retrying. */
   videoBlocked = false;
 
   base: Rect = { cx: 0, cy: 0, w: 0, h: 0 };
   rect: Rect = { cx: 0, cy: 0, w: 0, h: 0 };
-  /** Distance from the screen in viewport heights (0 = on screen). */
+  /** From the middle of the screen to the nearest edge, in viewport heights: 0 when it covers the middle. */
   distance = Infinity;
 
   /** How much of the small copy and of the picture has come in, 0 to 1. */
@@ -174,6 +180,10 @@ class GalleryPlane {
 
   get isVideo() {
     return this.media.kind === "video";
+  }
+
+  get onScreen() {
+    return this.distance < 0.5 && this.alpha > 0.05;
   }
 
   get mediaAspect() {
@@ -253,7 +263,7 @@ export class GalleryStage {
   private pageListeners = new Set<() => void>();
   private toldPage = 0;
   /** The clip whose picture was sent last, so that two playing at once take turns. */
-  private lastRefreshed = -1;
+  private lastVideoRefresh = 0;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = new Renderer({
@@ -309,6 +319,9 @@ export class GalleryStage {
     window.addEventListener("resize", this.handleResize, { passive: true });
     window.addEventListener("scroll", this.invalidate, { passive: true });
     document.addEventListener("visibilitychange", this.handleVisibility);
+    ["touchend", "click", "keydown"].forEach((type) =>
+      window.addEventListener(type, this.retryVideos, { capture: true, passive: true }),
+    );
     this.resize();
   }
 
@@ -853,7 +866,7 @@ export class GalleryStage {
 
   /**
    * Low Power Mode caps pages at 30 frames, and there is no way to ask about it. When frames that
-   * should follow each other directly keep arriving late, play one clip instead of two. The pictures
+   * should follow each other directly keep arriving late, play fewer clips at once. The pictures
    * stay as sharp as they were, because fewer pixels would not bring the frames back; only a device
    * that is slower still gives up resolution. Both stay on until the next gallery.
    */
@@ -974,14 +987,14 @@ export class GalleryStage {
       plane.distance = gap / Math.max(1, this.height);
       plane.mesh.visible = plane.alpha > 0.001 && plane.distance < 0.75;
       if (plane.loaded === 1) plane.awaited = false;
-      else if (plane.distance === 0 && plane.alpha > 0.05) plane.awaited = true;
+      else if (plane.onScreen) plane.awaited = true;
     }
 
     this.manageTextures();
     this.managePreviews();
     const uploading = this.uploadPreview() || this.uploadStills(moving);
     if (this.manageVideos()) busy = true;
-    if (this.refreshVideos(uploading)) busy = true;
+    if (this.refreshVideos(now, uploading)) busy = true;
     return busy || uploading;
   }
 
@@ -1129,7 +1142,7 @@ export class GalleryStage {
   private managePreviews() {
     const settledIn = this.planes.some((plane) => plane.stillState === "ready");
     const wanted = this.planes
-      .filter((plane) => plane.previewState === "none" && (settledIn || plane.distance === 0))
+      .filter((plane) => plane.previewState === "none" && (settledIn || plane.onScreen))
       .sort((a, b) => a.distance - b.distance);
     for (const plane of wanted) {
       if (this.activePreviews >= MAX_CONCURRENT_PREVIEWS) break;
@@ -1322,17 +1335,13 @@ export class GalleryStage {
      Video
      ---------------------------------------------------------------------------------------------- */
 
-  /** Plays at most two clips (the focused or most central ones); every other clip shows its poster. */
+  /** Plays the clips on screen, most central first, or only the opened one; any other rests on its last picture. */
   private manageVideos() {
-    const limit = document.hidden ? 0 : this.lite || this.focusIndex !== null ? 1 : MAX_PLAYING_VIDEOS;
+    const limit = document.hidden ? 0 : this.lite ? MAX_PLAYING_VIDEOS_LITE : MAX_PLAYING_VIDEOS;
     const candidates = this.planes
-      .filter((plane) => plane.isVideo && plane.distance === 0 && plane.alpha > 0.05)
+      .filter((plane) => plane.isVideo && plane.onScreen)
       .filter((plane) => this.focusIndex === null || plane.index === this.focusIndex)
-      .sort((a, b) => {
-        if (a.index === this.focusIndex) return -1;
-        if (b.index === this.focusIndex) return 1;
-        return Math.abs(a.rect.cy - this.height / 2) - Math.abs(b.rect.cy - this.height / 2);
-      })
+      .sort((a, b) => Math.abs(a.rect.cy - this.height / 2) - Math.abs(b.rect.cy - this.height / 2))
       .slice(0, limit);
 
     let needsFrames = false;
@@ -1355,19 +1364,22 @@ export class GalleryStage {
   /**
    * Safari takes most of a 120 Hz frame to copy one picture of a clip. So it is one clip per frame, none
    * along with a strip of a still, and none while an item opens or the column travels to the next one: a
-   * clip that rests for that moment goes unnoticed, a movement that stutters does not. Returns whether a
-   * picture is still waiting.
+   * clip that rests for that moment goes unnoticed, a movement that stutters does not. While the page
+   * scrolls, all clips together cost no more than one does. Returns whether a picture is still waiting.
    */
-  private refreshVideos(uploading: boolean) {
+  private refreshVideos(now: number, uploading: boolean) {
     const stale = this.planes.filter((plane) => plane.videoStale && plane.videoTexture && plane.mesh.visible);
     if (!stale.length) return false;
     const opening = Math.abs(this.open.x - (this.focusIndex === null ? 0 : 1)) > TRAVEL_REST;
     const stepping = this.focusIndex !== null && !this.gesture && Math.abs(this.page.x - this.pageTarget) > TRAVEL_REST;
-    if (uploading || opening || stepping) return true;
-    const next = stale.reduce((a, b) => (a.distance < b.distance || (a.distance === b.distance && a.index !== this.lastRefreshed) ? a : b));
+    /* A little slack, or a 60 Hz screen would skip every other frame. */
+    const early = this.velocity !== 0 && now - this.lastVideoRefresh < SCROLLING_REFRESH_MS - 4;
+    if (uploading || opening || stepping || early) return true;
+    const next = stale.reduce((a, b) => (b.videoRefreshedAt < a.videoRefreshedAt ? b : a));
     next.videoStale = false;
     next.videoTexture!.needsUpdate = true;
-    this.lastRefreshed = next.index;
+    next.videoRefreshedAt = now;
+    this.lastVideoRefresh = now;
     if (!next.videoReady) {
       next.videoReady = true;
       if (next.index === 0 || next.index === this.focusIndex) this.readyListeners.forEach((listener) => listener(next.index, "picture"));
@@ -1422,6 +1434,19 @@ export class GalleryStage {
     }
   }
 
+  /**
+   * In Low Power Mode a clip may only start from within a touch, a click or a key press. Any of those will
+   * do, so the end of every swipe starts what has come on screen since the last one.
+   */
+  private retryVideos = () => {
+    if (!this.planes.some((plane) => plane.videoBlocked)) return;
+    this.planes.forEach((plane) => {
+      plane.videoBlocked = false;
+    });
+    this.manageVideos();
+    this.invalidate();
+  };
+
   private releaseVideo(plane: GalleryPlane) {
     const video = plane.video;
     if (!video) return;
@@ -1436,6 +1461,7 @@ export class GalleryStage {
     plane.videoTexture = null;
     plane.videoReady = false;
     plane.videoStale = false;
+    plane.videoRefreshedAt = 0;
     plane.videoFrameHandle = 0;
     plane.videoBlocked = false;
   }
