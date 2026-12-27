@@ -9,57 +9,42 @@ export const linaTsapovaProject: ProjectEntry = {
   categories: ["portfolio"],
   descriptor: "Image-led Svelte portfolio with browser-native view transitions",
   year: "2026",
-  lastModified: "2026-10-22",
-  role: "Solo Designer & Developer",
-  technologies: ["Svelte", "View Transitions API", "JavaScript", "CSS"],
+  lastModified: "2026-12-17",
+  role: "Design + Development",
+  technologies: ["SvelteKit", "TypeScript", "Sanity", "GSAP", "View Transitions API"],
   shortDescription:
-    "Svelte portfolio with app-level transitions powered by the View Transitions API.",
+    "Svelte portfolio for Lina Tsapova, a Warsaw photographer who also models, with browser-native view transitions and galleries editable in Sanity.",
   description:
-    "Creative portfolio for Lina Tsapova, built in Svelte with View Transitions API motion between app states, plus a visual-first presentation of work, biography, and contact.",
+    "Lina Tsapova is a Warsaw photographer who works on both sides of the camera. The homepage asks visitors to choose a direction, modelling or photography, and each has its own gallery. Wherever they go from there, her email is waiting in large type at the bottom of the page.",
   overview:
-    "A personal portfolio built to feel direct and image-led, giving the work room to speak while still making biography and contact easy to reach. Svelte handles the app structure, while the View Transitions API gives route and state changes a continuous feel.",
+    "Click a cover on the homepage and it grows into the first photo of that gallery. Inside, any photo opens out of its thumbnail into a viewer where you can pinch or scroll to zoom. Each photo has its own address, so Lina can send a client one image instead of a whole gallery.",
   roleSummary:
-    "Design direction, Svelte frontend, View Transitions API motion, and responsive interaction polish.",
-  responsibilities: [
-    "Portfolio structure and art direction",
-    "Svelte frontend build",
-    "View Transitions API app transitions",
-    "Gallery and content presentation",
-    "Domain-ready launch setup",
-  ],
+    "I designed and built the portfolio in SvelteKit. Behind it is Sanity, an editing tool that can do far more than one photographer needs, so I cut its menu down to four items: the two galleries, the about page and the homepage.",
   client: {
     name: "Lina Tsapova",
-    type: "Personal portfolio",
-    industry: "Creative work",
+    type: "Photographer and visual artist",
+    industry: "Photography",
   },
   collaboration: {
     team: "Solo",
     withClient: true,
-    details: "Built and launched the site on Lina's public domain.",
   },
   stack: {
-    platform: ["Svelte"],
-    frontend: ["JavaScript", "CSS", "View Transitions API"],
-    notes:
-      "Svelte app with browser-native View Transitions API motion for page and state changes.",
+    platform: ["SvelteKit", "Sanity", "Vercel"],
+    frontend: ["TypeScript", "GSAP", "Lenis", "View Transitions API"],
+    notes: "The cover transition uses the browser's own View Transitions API. The viewer and menu use GSAP.",
   },
   features: [
-    "Image-led portfolio structure",
-    "View Transitions API route and state motion",
-    "Clean biography and contact path",
-    "Production domain launch",
+    "Separate modelling and photography galleries",
+    "Full-screen viewer with pinch, wheel and drag zoom",
+    "Motion that switches off for visitors who prefer less of it",
   ],
   impact: {
     summary:
-      "A live portfolio that gives the photography a focused, continuous browsing experience.",
-    highlights: [
-      "Work and identity share one clear visual line",
-      "App transitions make navigation feel continuous",
-      "Simple route from browsing to contact",
-      "Launched on the final public domain",
-    ],
+      "Photos can be added and dragged into order in Sanity, and the site updates without a new deploy. The first photo in a gallery becomes its cover.",
+    highlights: [],
   },
-  tags: ["Svelte", "View Transitions API", "Frontend", "Portfolio", "Creative Development"],
+  tags: ["SvelteKit", "Sanity", "View Transitions API", "Frontend", "Portfolio", "Photography"],
   links: [{ label: "Live Site", url: "https://www.linatsapova.com/" }],
   ...generatedProjectMedia["lina-tsapova"],
 };

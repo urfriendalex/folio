@@ -4,6 +4,7 @@ import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
 import sharp from "sharp";
 import { optimizeProjectAssets } from "./optimize-project-assets.mjs";
+import { PROJECT_MEDIA_ALTS } from "./project-media-alts.mjs";
 
 const execFile = promisify(execFileCallback);
 
@@ -67,14 +68,55 @@ const VIDEO_EXTENSIONS = new Set([".mov", ".mp4"]);
 /** Reserved for project cards only — never duplicated into the gallery strip. */
 const GALLERY_SKIP_FILENAMES = new Set(["thumbnail.mov", "thumbnail.png"]);
 
+/**
+ * Captures left out of the gallery. The local sources stay put; each keeps its number, so the files after it
+ * are not renamed.
+ */
+const UNPUBLISHED_SOURCES_BY_SLUG = {
+  "axiros-axf-axess": new Set([
+    "fm-lists-interaction.mov",
+    "Screenshot 2026-05-04 at 11.09.33 PM.png",
+    "Screenshot 2026-05-04 at 11.12.57 PM.png",
+    "tree-view.mov",
+  ]),
+};
+
+/**
+ * Parts of a source to cover in the published version. The local sources stay untouched.
+ * `clip` is a strip with the same frame times as the recording, drawn over it at `left`/`top`: it shows the
+ * page without the browser's link address. `fill` is a flat box over a still.
+ */
+const coversDir = path.join(rootDir, "media/project-covers");
+const COVERS_BY_SLUG = {
+  "axiros-axf-axess": {
+    "thumbnail.mov": { clip: "thumbnail.mp4", left: 0, top: 1004 },
+    "dark-theme-simple-video.mov": { clip: "dark-theme-simple-video.mp4", left: 0, top: 1004 },
+    "menu-hover-colored-theme-search.mov": {
+      clip: "menu-hover-colored-theme-search.mp4",
+      left: 0,
+      top: 1004,
+    },
+    "light-device-view.jpg": { fill: "#e4e4e4", left: 630, top: 616, width: 140, height: 20 },
+  },
+};
+
 /** True if this filename is a gallery-eligible image or video extension. */
 function isGalleryMediaFilename(name) {
   const ext = path.extname(name).toLowerCase();
   return IMAGE_EXTENSIONS.has(ext) || VIDEO_EXTENSIONS.has(ext);
 }
 
-/** Human-readable alt text from filename (basename without heavy punctuation). */
-function altFromFilename(filename) {
+/** macOS writes a narrow no-break space before AM/PM in screenshot names. */
+function normalizeSourceName(filename) {
+  return filename.replace(/\s/g, " ");
+}
+
+/** Written alt text for a source; falls back to its filename, with a warning, until one is added. */
+function altForSource(slug, filename) {
+  const written = PROJECT_MEDIA_ALTS[slug]?.[normalizeSourceName(filename)];
+  if (written) return written;
+
+  console.warn(`  ${slug}: no alt text for "${filename}". Add it to scripts/project-media-alts.mjs.`);
   const base = path.basename(filename, path.extname(filename));
   const spaced = base.replace(/[-_]+/g, " ").trim();
   return spaced.length ? spaced : filename;
@@ -116,13 +158,18 @@ async function discoverGalleryMedia(slug) {
     );
   }
 
-  return mediaNames.map((source) => {
+  const unpublished = UNPUBLISHED_SOURCES_BY_SLUG[slug];
+
+  return mediaNames.flatMap((source, index) => {
+    if (unpublished?.has(normalizeSourceName(source))) return [];
+
     const ext = path.extname(source).toLowerCase();
     const kind = VIDEO_EXTENSIONS.has(ext) ? "video" : "image";
 
     return {
       kind,
-      alt: altFromFilename(source),
+      number: index + 1,
+      alt: altForSource(slug, source),
       desktop: { source },
     };
   });
@@ -435,7 +482,13 @@ async function buildThumbnailImage(projectSlug, file, outputPath) {
 }
 
 async function buildGalleryImage(projectSlug, file, outputPath) {
-  const output = await rasterPipeline(projectSlug, file).png(PNG_OUTPUT).toFile(outputPath);
+  const pipeline = rasterPipeline(projectSlug, file);
+  const cover = COVERS_BY_SLUG[projectSlug]?.[file];
+  if (cover) {
+    const { fill: background, left, top, width, height } = cover;
+    pipeline.composite([{ input: { create: { width, height, channels: 3, background } }, left, top }]);
+  }
+  const output = await pipeline.png(PNG_OUTPUT).toFile(outputPath);
 
   return {
     width: output.width,
@@ -476,17 +529,31 @@ async function encodeMp4Clip(projectSlug, file, outputPath, start, end, { preset
     Number.isFinite(sourceDurationSec) && sourceDurationSec > FULL_VIDEO_TRIM_THRESHOLD_SEC;
 
   const args = ["-y"];
+  /** Goes after every input, so it limits the output and not the cover clip. */
+  const outputLength = [];
   if (trim) {
     const { start: ss, end: ee } = resolvedTrimSegment(start, end);
-    args.push("-ss", `${ss}`, "-i", inputPath, "-t", `${toDurationSeconds(ss, ee)}`);
+    args.push("-ss", `${ss}`, "-i", inputPath);
+    outputLength.push("-t", `${toDurationSeconds(ss, ee)}`);
   } else {
     args.push("-i", inputPath);
   }
 
+  const cover = COVERS_BY_SLUG[projectSlug]?.[file];
+  if (cover) {
+    args.push(
+      "-i",
+      path.join(coversDir, projectSlug, cover.clip),
+      "-filter_complex",
+      `[0:v][1:v]overlay=${cover.left}:${cover.top},${FFMPEG_EVEN_YUV420}`,
+    );
+  } else {
+    args.push("-vf", FFMPEG_EVEN_YUV420);
+  }
+
   args.push(
+    ...outputLength,
     "-an",
-    "-vf",
-    FFMPEG_EVEN_YUV420,
     "-c:v",
     "libx264",
     "-pix_fmt",
@@ -552,9 +619,9 @@ async function buildThumbnailVariant(project, projectDir, variant, suffix = "", 
   };
 }
 
-async function buildMediaVariant(project, projectDir, slot, index, variantName, variant, kind, progress) {
+async function buildMediaVariant(project, projectDir, slot, variantName, variant, kind, progress) {
   const suffix = variantName === "mobile" ? "-mobile" : "";
-  const baseName = `media-${String(index + 1).padStart(2, "0")}${suffix}`;
+  const baseName = `media-${String(slot.number).padStart(2, "0")}${suffix}`;
   const variantLabel = variantName === "mobile" ? "mobile" : "desktop";
 
   if (kind === "image") {
@@ -608,9 +675,8 @@ async function buildProjectMedia(project, progress) {
 
   const media = [];
 
-  for (let index = 0; index < project.media.length; index += 1) {
-    const slot = project.media[index];
-    const slotLabel = `media-${String(index + 1).padStart(2, "0")}`;
+  for (const slot of project.media) {
+    const slotLabel = `media-${String(slot.number).padStart(2, "0")}`;
 
     if (slot.reuseThumbnail) {
       progress.tick(`${project.slug} · ${slotLabel} · reuse card thumbnail`);
@@ -636,9 +702,9 @@ async function buildProjectMedia(project, progress) {
       continue;
     }
 
-    const desktop = await buildMediaVariant(project, projectDir, slot, index, "desktop", slot.desktop, slot.kind, progress);
+    const desktop = await buildMediaVariant(project, projectDir, slot, "desktop", slot.desktop, slot.kind, progress);
     const mobile = slot.mobile
-      ? await buildMediaVariant(project, projectDir, slot, index, "mobile", slot.mobile, slot.kind, progress)
+      ? await buildMediaVariant(project, projectDir, slot, "mobile", slot.mobile, slot.kind, progress)
       : undefined;
 
     media.push({

@@ -6,7 +6,7 @@ import { PAGE_LAST_MODIFIED, SITE_URL } from "@/lib/site";
 import { breadcrumbEntity, jsonLd, PERSON_ID, WEBSITE_ID } from "@/lib/structuredData";
 
 const projectsDescription = clampMetaDescription(
-  "Case studies by Alexander Yansons: Shopify e-commerce stores, film and photo portfolios, Next.js websites, and enterprise product UI built from Warsaw.",
+  "Case studies by Alexander Yansons in Warsaw: Shopify stores, websites for cafés and studios, portfolios for photographers and stylists, and product UI.",
 );
 
 export const metadata: Metadata = {

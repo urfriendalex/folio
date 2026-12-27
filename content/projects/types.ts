@@ -59,36 +59,44 @@ export type ProjectMediaSlot = {
   orderIndex?: number;
 };
 
-export type ProjectCategory = "ecommerce" | "gastro" | "portfolio" | "studio";
+/** The kind of site, never the client's industry: a café and a photo studio are both `business`. */
+export type ProjectCategory = "ecommerce" | "business" | "portfolio";
 
 export type ProjectEntry = {
   slug: string;
   /** Lower sorts first; change only this to reorder listings and prev/next navigation. */
   orderIndex: number;
   title: string;
-  /** Concise category shown beside the title in project cards. */
+  /** What it is in two to four words, shown beside the title on cards and used in the page title
+      ("… Case Study"). This is where the industry goes. */
   cardDescriptor: string;
-  /** What a hiring visitor is looking for — drives the Work index filter. A project can sit under
-      several (a restaurant shop is both gastro and e-commerce); leave empty to show it only under All. */
+  /** What a hiring visitor wants built. Drives the Work index filter. Use two only when both
+      are true (Foca Loca is a business site that takes orders). Leave it empty for work that fits no
+      filter (Axiros): it still shows under All. */
   categories: ProjectCategory[];
-  /** Fuller project summary shown on the project page. */
+  /** One line: what it is, for whom, where. Shown in the Work list and the project toolbar. */
   descriptor: string;
   year: string;
   /** Date of the last substantive case-study update, in YYYY-MM-DD format. */
   lastModified: string;
   role: string;
   technologies: string[];
+  /** Lead paragraph: who the client is and what they needed. */
   description: string;
   thumbnail: ProjectThumbnail;
   media: ProjectMediaSlot[];
+  /** Search and share description. Up to 160 characters, and it has to make sense alone. */
   shortDescription?: string;
+  /** The one or two decisions that make this project different, and why. */
   overview?: string;
+  /** Shown as "My part". What I did myself; credit anyone else. */
   roleSummary?: string;
   responsibilities?: string[];
   client?: ProjectClient;
   collaboration?: ProjectCollaboration;
   stack?: ProjectStack;
   features?: string[];
+  /** Shown as "Outcome". What the client can do now. Leave it out when there is nothing to point to. */
   impact?: ProjectImpact;
   tags?: string[];
   links?: ProjectLink[];
