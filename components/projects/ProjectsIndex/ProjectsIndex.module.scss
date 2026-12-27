@@ -162,8 +162,8 @@
   transform: translateY(-4px) scale(0.97);
   pointer-events: none;
   transition:
-    opacity 140ms ease-in,
-    transform 140ms ease-in;
+    opacity 140ms var(--ease-out),
+    transform 140ms var(--ease-out);
 }
 
 /* Dark: light rows (active/hovered) bleed through a thin tint and wash out the labels, so the

@@ -1,9 +1,8 @@
 /**
  * One program draws every gallery plane. Planes are laid out in CSS pixels (y down, from the top of
- * the viewport), then shaped by their screen height: flat, or curled away towards the
- * top and bottom of the screen (`edges.ts` has the same maths). The canvas can be taller than the viewport
- * (touch screens draw past both edges), so the bend is worked out in viewport pixels and only then placed
- * on the canvas. GLSL ES 1.0 so the same source runs on a WebGL 1 fallback context.
+ * the viewport), then curled away towards the top and bottom of the screen (`curl.ts` has the same maths).
+ * The canvas can be taller than the viewport (touch screens draw past both edges), so the bend is worked
+ * out in viewport pixels and only then placed on the canvas. GLSL ES 1.0 so the same source runs on a WebGL 1 fallback context.
  */
 export const GALLERY_VERTEX = /* glsl */ `
 attribute vec3 position;
@@ -14,6 +13,8 @@ uniform vec2 uViewport;
 uniform vec2 uCanvas;
 uniform vec4 uRect;
 uniform float uBend;
+/* 1 where the curl only narrows, 0 where it also draws in towards the middle. */
+uniform float uNarrowOnly;
 
 varying vec2 vUv;
 
@@ -28,7 +29,7 @@ void main() {
   vec2 px = uRect.xy + position.xy * vec2(uRect.z, -uRect.w);
   vec2 centered = vec2(px.x - halfViewport.x, halfViewport.y - px.y);
   float scale = curl(centered.y / halfViewport.y);
-  float y = halfViewport.y - centered.y * scale - uCanvas.y;
+  float y = halfViewport.y - centered.y * mix(scale, 1.0, uNarrowOnly) - uCanvas.y;
   /* The w makes the picture narrow evenly within a strip; without it straight lines come out wavy. */
   float w = 1.0 / scale;
   gl_Position = vec4(vec2(centered.x * scale / halfViewport.x, 1.0 - 2.0 * y / uCanvas.x) * w, 0.0, w);

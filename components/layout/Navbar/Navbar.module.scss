@@ -161,9 +161,12 @@
   background: transparent;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+  /* The blur itself goes only once it has faded out: taking it off at once would snap the page into focus. */
   transition:
     opacity var(--navbar-gradient-blur-transition),
-    visibility 0ms linear var(--navbar-gradient-blur-duration, 320ms);
+    visibility 0ms linear var(--navbar-gradient-blur-duration, 320ms),
+    -webkit-backdrop-filter 0ms linear var(--navbar-gradient-blur-duration, 320ms),
+    backdrop-filter 0ms linear var(--navbar-gradient-blur-duration, 320ms);
 }
 
 :global(html.is-overlay-blur) .gradientBlurStrip,
@@ -220,17 +223,34 @@
   gap: 1rem;
   padding-block: 0.1rem;
   transition:
+    transform 620ms var(--ease-reveal),
     opacity 220ms ease,
     visibility 0ms linear 0ms;
 }
 
-:global(html.is-overlay-open) .inner {
+/* The row slides off the top for a modal and for an opened gallery item, and is on its way back as soon as
+   either starts to close. An iPhone also shows the page behind its clock, so it goes on past that. */
+:global(html.is-overlay-open:not(.is-overlay-blur-closing)) .inner,
+:global(html.is-gallery-focus) .inner {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
+  transform: translate3d(0, calc(-100% - 5rem), 0);
   transition:
+    transform 460ms var(--ease-move),
     opacity 220ms ease,
-    visibility 0ms linear 220ms;
+    visibility 0ms linear 460ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inner,
+  :global(html.is-overlay-open:not(.is-overlay-blur-closing)) .inner,
+  :global(html.is-gallery-focus) .inner {
+    transform: none;
+    transition:
+      opacity 220ms ease,
+      visibility 0ms linear 0ms;
+  }
 }
 
 /* About keeps the wordmark as its identity label while the rest of the site chrome recedes. */
@@ -238,10 +258,11 @@
   --navbar-ink: var(--overlay-immersive-fg);
 }
 
-.header[data-about-open="true"] .inner {
+.header[data-about-open="true"][data-about-open] .inner {
   opacity: 1;
   visibility: visible;
   pointer-events: none;
+  transform: none;
   transition:
     opacity 220ms ease,
     visibility 0ms linear 0ms;

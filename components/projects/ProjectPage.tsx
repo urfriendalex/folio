@@ -32,7 +32,7 @@ const TOOLBAR_UNDERLINE_BUFFER_MS = 120;
 const TOOLBAR_COPY_REVEAL_DELAY_MS = 80;
 /** Wait before pending chrome so instant prefetched navigations do not flash. */
 const NAV_PENDING_FEEDBACK_MS = 90;
-const PROJECT_OVERVIEW_EXIT_MS = 480;
+const PROJECT_OVERVIEW_EXIT_MS = 400;
 
 type ProjectNavDirection = "previous" | "next";
 
@@ -66,12 +66,9 @@ type ProjectPageProps = {
   nextProject: ProjectSiblingLink;
   previousProject: ProjectSiblingLink;
   project: ProjectEntry;
-  /** Preview deployments only, see `ProjectGallery`. */
-  edgePicker?: boolean;
 };
 
 export function ProjectPage({
-  edgePicker,
   nextProject,
   previousProject,
   project,
@@ -407,7 +404,7 @@ export function ProjectPage({
       >
         <ProjectFullInfoOverlay project={project} contentVisible={overviewContentVisible} />
       </Overlay>
-      <ProjectGallery project={project} edgePicker={edgePicker} />
+      <ProjectGallery project={project} />
 
       <div
         className={styles.toolbarShell}

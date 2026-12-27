@@ -3,7 +3,7 @@ import styles from "./ProjectGallery.module.scss";
 
 type ControlButtonProps = {
   label: string;
-  /** Which way the glyph leans under the pointer. Words stay put. */
+  /** Which way the glyph leans under the pointer. A word stays put. */
   motion?: "up" | "down" | "grow" | "shrink";
   /** An item is open, so the controls are on screen. */
   open: boolean;
@@ -12,16 +12,15 @@ type ControlButtonProps = {
    * `disabled`, which would drop keyboard focus the moment the button had done its last step.
    */
   spent?: boolean;
-  className?: string;
   onClick: () => void;
   children: ReactNode;
 };
 
-export function ControlButton({ label, motion, open, spent = false, className, onClick, children }: ControlButtonProps) {
+export function ControlButton({ label, motion, open, spent = false, onClick, children }: ControlButtonProps) {
   return (
     <button
       type="button"
-      className={className ? `${styles.controlButton} ${className}` : styles.controlButton}
+      className={styles.controlButton}
       data-motion={motion}
       disabled={!open}
       aria-disabled={spent || undefined}

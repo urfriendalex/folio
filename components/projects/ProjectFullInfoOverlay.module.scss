@@ -274,93 +274,115 @@
   padding-top: 0.65rem;
 }
 
+/* The same cell as the actions on Contact: characters drift around the label, gather under the pointer, and
+   the words glitch in when it is this button's turn in the reveal. */
 .visitSiteLink {
-  display: inline-flex;
+  --fg-color: var(--overlay-fg);
+  position: relative;
+  isolation: isolate;
+  display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
+  gap: 1rem;
   box-sizing: border-box;
   width: 100%;
-  min-height: 2.35rem;
-  padding: 0.48rem 0.72rem;
-  corner-shape: squircle;
-  border-radius: var(--project-toolbar-panel-radius);
-  border: 1px solid color-mix(in srgb, var(--overlay-fg) 22%, transparent);
-  background: color-mix(in srgb, var(--overlay-fg) 7%, transparent);
-  box-shadow: 0 0.65rem 1.6rem color-mix(in srgb, var(--overlay-fg) 7%, transparent);
+  min-height: 3rem;
+  padding: 0.6rem 0.9rem;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--overlay-fg) 18%, transparent);
   color: var(--overlay-fg);
-  font-family: var(--font-body-stack);
-  font-size: clamp(0.67rem, 0.95vw, 0.74rem);
-  font-weight: 600;
-  letter-spacing: var(--tracking-tight-sm);
+  font-family: var(--font-pixel-stack);
+  font-size: var(--type-meta-size);
+  letter-spacing: var(--type-tracking-action);
+  line-height: 1.35;
   text-decoration: none;
-  text-align: center;
-  backdrop-filter: var(--project-toolbar-panel-backdrop);
+  text-transform: uppercase;
   opacity: 0;
-  filter: blur(0.65rem);
   transition:
     opacity var(--reveal-line-opacity-ms) ease,
-    filter var(--reveal-line-transform-ms) var(--reveal-line-transform-ease),
-    border-color 220ms var(--ease-out),
-    background 220ms var(--ease-out),
-    box-shadow 280ms var(--ease-reveal),
-    color 180ms ease,
-    transform 160ms var(--ease-out);
-  transition-delay: 0ms;
+    border-color 180ms ease,
+    transform 140ms var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
 }
 
-/* Stagger only the entrance fade — border/bg/shadow/transform stay 0ms so hover is instant. */
+/* Only the entrance waits its turn: the answer to a pointer or a press is immediate. */
 .root[data-content-visible="true"] .visitSiteLink {
   opacity: 1;
-  filter: blur(0);
-  transition-delay:
-    var(--project-reveal-delay, 0ms),
-    var(--project-reveal-delay, 0ms),
-    0ms,
-    0ms,
-    0ms,
-    0ms,
-    0ms;
+  transition-delay: var(--project-reveal-delay, 0ms), 0ms, 0ms;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .visitSiteLink,
-  .tagPill {
-    opacity: 1;
-    filter: none;
-    transition: none;
-    transition-delay: 0ms;
+.visitSiteField {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  /* Not a transition: the field reads this resolved delay as the moment its glitch-in starts. */
+  transition-delay: var(--project-reveal-delay, 0ms);
+}
+
+.visitSiteLabel,
+.visitSiteArrow {
+  position: relative;
+  z-index: 1;
+}
+
+.visitSiteLabel {
+  transition: text-shadow 180ms ease;
+}
+
+.visitSiteArrow {
+  color: var(--overlay-muted);
+  transition:
+    color 180ms ease,
+    translate 180ms var(--ease-out);
+}
+
+@mixin visit-site-lit {
+  border-color: color-mix(in srgb, var(--overlay-fg) 44%, transparent);
+
+  .visitSiteLabel {
+    text-shadow: 0 0 0.6px currentcolor;
   }
 
-  .root[data-content-visible="false"] .visitSiteLink,
-  .root[data-content-visible="false"] .tagPill {
-    opacity: 0;
+  .visitSiteArrow {
+    color: var(--overlay-fg);
+    translate: 0.15rem -0.15rem;
   }
 }
 
 @media (hover: hover) and (pointer: fine) {
   .visitSiteLink:hover {
-    border-color: color-mix(in srgb, var(--overlay-fg) 44%, transparent);
-    background: color-mix(in srgb, var(--overlay-fg) 14%, transparent);
-    box-shadow: 0 0.9rem 2.1rem color-mix(in srgb, var(--overlay-fg) 12%, transparent);
-    color: var(--overlay-fg);
-    transform: translateY(-0.06rem);
-    transition-delay: 0ms;
+    @include visit-site-lit;
   }
 }
 
 .visitSiteLink:focus-visible:not(:where([data-input-modality="pointer"] *)) {
-  border-color: color-mix(in srgb, var(--overlay-fg) 44%, transparent);
-  background: color-mix(in srgb, var(--overlay-fg) 14%, transparent);
-  box-shadow:
-    0 0.9rem 2.1rem color-mix(in srgb, var(--overlay-fg) 12%, transparent),
-    0 0 0 2px color-mix(in srgb, var(--overlay-fg) 28%, transparent);
-  color: var(--overlay-fg);
-  outline: none;
-  transition-delay: 0ms;
+  @include visit-site-lit;
+
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
 }
 
 .visitSiteLink:active {
-  transform: scale(0.96);
+  transform: scale(0.985);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .visitSiteLink,
+  .tagPill {
+    transform: none;
+    transition: none;
+  }
+
+  .visitSiteArrow {
+    transition: color 180ms ease;
+  }
+
+  .visitSiteLink:active {
+    transform: none;
+  }
 }
 
 /* Section rhythm: no hairline borders — spacing + label contrast carry structure. */
@@ -416,16 +438,16 @@
   color: color-mix(in srgb, var(--overlay-muted) 88%, var(--overlay-fg));
   overflow-wrap: anywhere;
   opacity: 0;
-  filter: blur(0.65rem);
+  transform: translate3d(0, 0.5em, 0);
   transition:
     opacity var(--reveal-line-opacity-ms) ease,
-    filter var(--reveal-line-transform-ms) var(--reveal-line-transform-ease);
+    transform var(--reveal-line-transform-ms) var(--reveal-line-transform-ease);
   transition-delay: 0ms;
 }
 
 .root[data-content-visible="true"] .tagPill {
   opacity: 1;
-  filter: blur(0);
+  transform: none;
   transition-delay: var(--project-reveal-delay, 0ms);
 }
 

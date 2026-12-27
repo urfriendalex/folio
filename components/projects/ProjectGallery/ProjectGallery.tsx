@@ -12,6 +12,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import { ProjectMedia } from "@/components/media/ProjectMedia/ProjectMedia";
 import type { ProjectEntry, ProjectMediaSlot } from "@/content/projects/types";
 import {
@@ -28,7 +29,6 @@ import type { GalleryItemStage, GalleryStage, GalleryViewState } from "@/lib/gal
 import { PROJECT_MEDIA_MOBILE_QUERY, PROJECT_STILL_IMAGE_SIZES } from "@/lib/projectMedia";
 import { getLenis } from "@/lib/smoothScroll";
 import { ControlButton } from "./ControlButton";
-import { GalleryEdgePicker } from "./GalleryEdgePicker";
 import { GalleryMarks } from "./GalleryMarks";
 import styles from "./ProjectGallery.module.scss";
 
@@ -45,10 +45,10 @@ const WHEEL_STEP_PX = 48;
 const WHEEL_IDLE_MS = 130;
 const WHEEL_LOCK_MS = 420;
 const SCROLL_RESTORATION_WAIT_MS = 400;
-/** Space between an opened item and the logo above it, or the controls below it. */
+/** Space between an opened item and the words above it, or the controls below it. */
 const CONTROLS_GAP_PX = 20;
-/** The part of the logo's line box below its letters. */
-const LOGO_DESCENT = 0.17;
+/** How far the letters of "back" reach below the middle of its line, as a share of the font size. */
+const LETTER_FOOT = 0.35;
 /** How much of the screen an arrow key moves a zoomed picture by. */
 const KEY_PAN_RATIO = 0.25;
 /** From this width up an opened item leaves a wider strip at each side. */
@@ -60,9 +60,9 @@ const FOCUS_ROOT_CLASS = "is-gallery-focus";
 const TOOLBAR_SHADOW_PX = 56;
 
 /**
- * An opened item has the screen to itself: the project toolbar slides off the bottom and the gallery's
- * own controls take its place. Moved rather than faded, because glass loses its blur inside anything
- * that is not fully opaque. The styles are next to the overlay's in `globals.scss`.
+ * An opened item has the screen to itself: the header slides off the top, the project toolbar off the
+ * bottom, and the gallery's own controls take their place. Moved rather than faded, because glass loses its
+ * blur inside anything that is not fully opaque. The styles are next to the overlay's in `globals.scss`.
  */
 function setToolbarAway(away: boolean) {
   document.documentElement.classList.toggle(FOCUS_ROOT_CLASS, away);
@@ -79,28 +79,15 @@ function setToolbarAway(away: boolean) {
   toolbar.style.setProperty("--gallery-toolbar-exit-y", `${Math.max(0, bottom - top) + TOOLBAR_SHADOW_PX}px`);
 }
 
-/**
- * How far down the header is seen to reach: to the foot of the logo's letters, which the menu icon and the
- * links are level with. The header's own box goes on below that, and nobody can see it.
- */
-function logoFoot() {
-  const header = document.querySelector<HTMLElement>("[data-app-navbar]");
-  const logo = header?.querySelector<HTMLElement>("a");
-  if (!header || !logo) return 48;
-  const { offsetHeight } = logo;
-  let top = 0;
-  for (let node: HTMLElement | null = logo; node && node !== header; node = node.offsetParent as HTMLElement | null) top += node.offsetTop;
-  return top + offsetHeight * (1 - LOGO_DESCENT);
-}
-
 const REST_VIEW: GalleryViewState = { focus: null, zoomed: false, zoomedFull: false };
+
+/** On `html` while something lies over the page. */
+const COVERED_CLASSES = ["is-overlay-open", "is-nav-open"];
 
 type GalleryMode = "pending" | "gl" | "dom";
 
 type ProjectGalleryProps = {
   project: ProjectEntry;
-  /** Preview deployments only: offers the screen edge styles to choose from. */
-  edgePicker?: boolean;
 };
 
 type PointerState = {
@@ -176,11 +163,13 @@ function fadesDone(element: HTMLElement) {
  * with a focus mode in place of a separate viewer. The DOM keeps a box per item (layout, keyboard,
  * screen readers, and the plain gallery when WebGL is unavailable); the stage draws over those boxes.
  */
-export function ProjectGallery({ project, edgePicker = false }: ProjectGalleryProps) {
+export function ProjectGallery({ project }: ProjectGalleryProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const itemRefs = useRef<(HTMLElement | null)[]>([]);
   const focusLayerRef = useRef<HTMLDivElement | null>(null);
+  const focusRootRef = useRef<HTMLDivElement | null>(null);
   const controlsRef = useRef<HTMLDivElement | null>(null);
+  const backRef = useRef<HTMLButtonElement | null>(null);
   const stageRef = useRef<GalleryStage | null>(null);
   const flightRef = useRef<GalleryFlight | null>(null);
   const focusHistoryRef = useRef(false);
@@ -343,19 +332,31 @@ export function ProjectGallery({ project, edgePicker = false }: ProjectGalleryPr
     };
   }, [media, mobile, reducedMotion]);
 
+  /* The menu, About and the overview all mark `html`; none of them says so to the page below. */
+  useEffect(() => {
+    if (mode !== "gl") return undefined;
+    const root = document.documentElement;
+    const sync = () => stageRef.current?.setCovered(COVERED_CLASSES.some((name) => root.classList.contains(name)));
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+    sync();
+    return () => observer.disconnect();
+  }, [mode]);
+
   /* ---------------------------------------------------------------------------------------------
      Focus mode
      --------------------------------------------------------------------------------------------- */
 
   /**
-   * Keeps the stage's idea of the free screen area in step with the header and the controls. Reads
-   * their sizes rather than where they are: both slide in on arrival, and an item can be opened first.
+   * Keeps the stage's idea of the free screen area in step with the controls above and below it. Reads
+   * their sizes rather than where they are: they only slide in once an item opens.
    */
   const syncInsets = useCallback(() => {
     const stage = stageRef.current;
     const controls = controlsRef.current;
-    if (!stage || !controls) return;
-    const top = logoFoot() + CONTROLS_GAP_PX;
+    const back = backRef.current;
+    if (!stage || !controls || !back) return;
+    const top = back.offsetHeight / 2 + Number.parseFloat(getComputedStyle(back).fontSize) * LETTER_FOOT + CONTROLS_GAP_PX;
     const bottom = Number.parseFloat(getComputedStyle(controls).bottom) + controls.offsetHeight + CONTROLS_GAP_PX;
     /* With a mouse the strip at the side holds the marks; most screens are too low for it to cost any size. */
     const marks = window.innerWidth >= MARKS_WIDE_PX && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
@@ -481,7 +482,7 @@ export function ProjectGallery({ project, edgePicker = false }: ProjectGalleryPr
       if (target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable='true']")) return;
       if (document.documentElement.classList.contains("is-overlay-open")) return;
       /* On one of the gallery's own buttons, Space presses that button. */
-      if (event.key === " " && target instanceof Node && focusLayerRef.current?.contains(target)) return;
+      if (event.key === " " && target instanceof Node && focusRootRef.current?.contains(target)) return;
       const stage = stageRef.current;
       /* Arrows look around a zoomed picture first; from its edge, a new press moves on to the next item. */
       const arrow = (direction: -1 | 1) => {
@@ -546,8 +547,8 @@ export function ProjectGallery({ project, edgePicker = false }: ProjectGalleryPr
    * A zoomed picture stops at its edge in the same way: only a new push from there moves on.
    */
   useEffect(() => {
-    const layer = focusLayerRef.current;
-    if (!focused || !layer) return undefined;
+    const root = focusRootRef.current;
+    if (!focused || !root) return undefined;
     let pulled = 0;
     let active: "page" | "view" | null = null;
     let lockedAt = -Infinity;
@@ -659,13 +660,13 @@ export function ProjectGallery({ project, edgePicker = false }: ProjectGalleryPr
       }
     };
 
-    layer.addEventListener("wheel", onWheel, { passive: false });
+    root.addEventListener("wheel", onWheel, { passive: false });
     const gestureEvents = ["gesturestart", "gesturechange", "gestureend"];
-    gestureEvents.forEach((type) => layer.addEventListener(type, onGesture, { passive: false }));
+    gestureEvents.forEach((type) => root.addEventListener(type, onGesture, { passive: false }));
     return () => {
       letGo();
-      layer.removeEventListener("wheel", onWheel);
-      gestureEvents.forEach((type) => layer.removeEventListener(type, onGesture));
+      root.removeEventListener("wheel", onWheel);
+      gestureEvents.forEach((type) => root.removeEventListener(type, onGesture));
     };
   }, [focused, stepFocus]);
 
@@ -925,104 +926,112 @@ export function ProjectGallery({ project, edgePicker = false }: ProjectGalleryPr
         })}
       </section>
 
-      {glMode && edgePicker ? <GalleryEdgePicker stageRef={stageRef} hidden={focused} /> : null}
-
-      {glMode ? (
-        <div
-          ref={focusLayerRef}
-          className={styles.focusLayer}
-          data-active={focused ? "true" : undefined}
-          aria-hidden={focused ? undefined : true}
-          onPointerDown={focused ? handleLayerPointerDown : undefined}
-          onPointerMove={focused ? handleLayerPointerMove : undefined}
-          onPointerUp={focused ? handleLayerPointerUp : undefined}
-          onPointerCancel={focused ? handleLayerPointerUp : undefined}
-        >
-          <div
-            ref={controlsRef}
-            className={styles.controls}
-            data-gallery-controls="true"
-            data-visible={focused ? "true" : undefined}
-          >
-            <div className={styles.controlGroup} role="group" aria-label="Media zoom controls">
-              <ControlButton
-                label="Zoom out media"
-                motion="shrink"
-                open={focused}
-                spent={!view.zoomed}
-                onClick={() => stageRef.current?.zoomBy(1 / ZOOM_FACTOR)}
+      {/* In the body, not here: the ink of `back` turns against what is behind it, and that only reaches as far as
+          the layer it is in. */}
+      {glMode
+        ? createPortal(
+            <div ref={focusRootRef} className={styles.focusRoot}>
+              <div
+                ref={focusLayerRef}
+                className={styles.focusLayer}
+                data-active={focused ? "true" : undefined}
+                aria-hidden={focused ? undefined : true}
+                onPointerDown={focused ? handleLayerPointerDown : undefined}
+                onPointerMove={focused ? handleLayerPointerMove : undefined}
+                onPointerUp={focused ? handleLayerPointerUp : undefined}
+                onPointerCancel={focused ? handleLayerPointerUp : undefined}
               >
-                −
-              </ControlButton>
-              <ControlButton
-                label="Reset media zoom and position"
-                className={styles.resetButton}
-                open={focused}
-                spent={!view.zoomed}
-                onClick={() => stageRef.current?.resetView()}
-              >
-                reset
-              </ControlButton>
-              <ControlButton
-                label="Zoom in media"
-                motion="grow"
-                open={focused}
-                spent={view.zoomedFull}
-                onClick={() => stageRef.current?.zoomBy(ZOOM_FACTOR)}
-              >
-                +
-              </ControlButton>
-            </div>
-            <div
-              className={`${styles.controlGroup} ${styles.stepGroup}`}
-              role="group"
-              aria-label="Media navigation controls"
-            >
-              <ControlButton
-                label="View previous media"
-                motion="up"
-                open={focused}
-                spent={!hasPrevious}
-                onClick={() => stepFocus(-1)}
-              >
-                ↑
-              </ControlButton>
-              <p className={styles.position} aria-hidden="true">
-                <span className={styles.controlGlass} />
-                <span className={styles.positionText}>
-                  {String((focusIndex ?? 0) + 1).padStart(2, "0")} / {String(media.length).padStart(2, "0")}
-                </span>
+                <div
+                  ref={controlsRef}
+                  className={styles.controls}
+                  data-gallery-controls="true"
+                  data-visible={focused ? "true" : undefined}
+                >
+                  <div className={styles.controlGroup} role="group" aria-label="Media zoom controls">
+                    <ControlButton
+                      label="Zoom out media"
+                      motion="shrink"
+                      open={focused}
+                      spent={!view.zoomed}
+                      onClick={() => stageRef.current?.zoomBy(1 / ZOOM_FACTOR)}
+                    >
+                      −
+                    </ControlButton>
+                    <ControlButton
+                      label="Reset media zoom and position"
+                      open={focused}
+                      spent={!view.zoomed}
+                      onClick={() => stageRef.current?.resetView()}
+                    >
+                      reset
+                    </ControlButton>
+                    <ControlButton
+                      label="Zoom in media"
+                      motion="grow"
+                      open={focused}
+                      spent={view.zoomedFull}
+                      onClick={() => stageRef.current?.zoomBy(ZOOM_FACTOR)}
+                    >
+                      +
+                    </ControlButton>
+                  </div>
+                  <div
+                    className={styles.controlGroup}
+                    role="group"
+                    aria-label="Media navigation controls"
+                  >
+                    <ControlButton
+                      label="View previous media"
+                      motion="up"
+                      open={focused}
+                      spent={!hasPrevious}
+                      onClick={() => stepFocus(-1)}
+                    >
+                      ↑
+                    </ControlButton>
+                    <ControlButton
+                      label="View next media"
+                      motion="down"
+                      open={focused}
+                      spent={!hasNext}
+                      onClick={() => stepFocus(1)}
+                    >
+                      ↓
+                    </ControlButton>
+                  </div>
+                </div>
+                <GalleryMarks
+                  media={media}
+                  labels={media.map((item, index) => itemLabel(project, item, index))}
+                  current={focusIndex}
+                  zoomed={view.zoomed}
+                  reducedMotion={reducedMotion}
+                  stageRef={stageRef}
+                  onPick={(index) => stageRef.current?.setFocus(index)}
+                />
+                <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+                  {focused ? `Media ${(focusIndex ?? 0) + 1} of ${media.length}` : ""}
+                </p>
+              </div>
+              <p className={styles.position} data-visible={focused ? "true" : undefined} aria-hidden="true">
+                {String((focusIndex ?? 0) + 1).padStart(2, "0")} / {String(media.length).padStart(2, "0")}
               </p>
-              <ControlButton
-                label="View next media"
-                motion="down"
-                open={focused}
-                spent={!hasNext}
-                onClick={() => stepFocus(1)}
+              <button
+                ref={backRef}
+                type="button"
+                className={styles.backButton}
+                data-gallery-controls="true"
+                data-visible={focused ? "true" : undefined}
+                disabled={!focused}
+                aria-label="Back to the gallery"
+                onClick={exitFocus}
               >
-                ↓
-              </ControlButton>
-            </div>
-            <div className={`${styles.controlGroup} ${styles.closeGroup}`}>
-              <ControlButton label="Back to the gallery" open={focused} onClick={exitFocus}>
-                back
-              </ControlButton>
-            </div>
-          </div>
-          <GalleryMarks
-            media={media}
-            labels={media.map((item, index) => itemLabel(project, item, index))}
-            current={focusIndex}
-            zoomed={view.zoomed}
-            reducedMotion={reducedMotion}
-            stageRef={stageRef}
-            onPick={(index) => stageRef.current?.setFocus(index)}
-          />
-          <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-            {focused ? `Media ${(focusIndex ?? 0) + 1} of ${media.length}` : ""}
-          </p>
-        </div>
-      ) : null}
+                <span className={styles.backLabel}>back</span>
+              </button>
+            </div>,
+            document.body,
+          )
+        : null}
     </>
   );
 }

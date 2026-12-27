@@ -665,6 +665,11 @@ html.is-gallery-focus body {
   touch-action: none;
 }
 
+/* The header has slid away, but its box is still there, over the gallery's own row. */
+html.is-gallery-focus [data-app-navbar="true"] {
+  pointer-events: none;
+}
+
 html.is-gallery-focus [data-overlay-toolbar-slide="true"] {
   transform: translate3d(0, var(--gallery-toolbar-exit-y, 100vh), 0);
   transition-duration: 460ms;

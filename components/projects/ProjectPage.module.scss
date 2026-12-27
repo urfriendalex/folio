@@ -35,7 +35,7 @@
   --toolbar-sticky-inset: clamp(1.3rem, 3vw, 1.85rem);
   --toolbar-block-height: clamp(3.35rem, 5.8vw, 3.95rem);
   --toolbar-preview-height: clamp(10.75rem, 15.25vw, 12.75rem);
-  --toolbar-motion-expand: 520ms;
+  --toolbar-motion-expand: 400ms;
   --toolbar-motion-collapse: 280ms;
   /* No wait for per-char reverse — shell + grid collapse immediately with body fade */
   --toolbar-collapse-delay: 0ms;
@@ -258,10 +258,20 @@
   align-self: start;
 }
 
-.expandToggle:hover,
-.expandToggle:focus-visible:not(:where([data-input-modality="pointer"] *)) {
+@mixin expand-toggle-lit {
   background: var(--project-toolbar-block-bg-hover);
   border-color: var(--project-toolbar-border-strong);
+}
+
+/* A tap leaves a phone "hovering" over what it hit, so the button would stay lit. */
+@media (hover: hover) and (pointer: fine) {
+  .expandToggle:hover {
+    @include expand-toggle-lit;
+  }
+}
+
+.expandToggle:focus-visible:not(:where([data-input-modality="pointer"] *)) {
+  @include expand-toggle-lit;
 }
 
 .expandGlyph {
@@ -595,16 +605,24 @@ button.toolbarAction {
   transform: scale(0.96);
 }
 
-.navButton:hover,
-.navButton:focus-visible:not(:where([data-input-modality="pointer"] *)) {
+@mixin nav-button-lit {
   box-shadow: var(--project-toolbar-panel-shadow-strong);
+
+  .navGlass {
+    background: var(--project-toolbar-block-bg-hover);
+    border-color: var(--project-toolbar-border-strong);
+    box-shadow: var(--project-toolbar-panel-highlight-strong);
+  }
 }
 
-.navButton:hover .navGlass,
-.navButton:focus-visible:not(:where([data-input-modality="pointer"] *)) .navGlass {
-  background: var(--project-toolbar-block-bg-hover);
-  border-color: var(--project-toolbar-border-strong);
-  box-shadow: var(--project-toolbar-panel-highlight-strong);
+@media (hover: hover) and (pointer: fine) {
+  .navButton:hover {
+    @include nav-button-lit;
+  }
+}
+
+.navButton:focus-visible:not(:where([data-input-modality="pointer"] *)) {
+  @include nav-button-lit;
 }
 
 .navButton:disabled,

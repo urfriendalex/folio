@@ -1,7 +1,7 @@
 import { Mesh, Plane, Program, Renderer, Texture, Transform } from "ogl";
 import type { ProjectMediaAsset, ProjectMediaSlot } from "@/content/projects/types";
 import { getGalleryCanvas } from "./canvasRegistry";
-import { bendEdge, DEFAULT_EDGE, edgeBend, type EdgeStyle } from "./edges";
+import { curlAt, curlStrength } from "./curl";
 import { galleryAsset, galleryStillSrc, optimizedImageUrl, previewImageUrl } from "./media";
 import { discardPicture, loadImage, loadPicture, type Picture } from "./pictures";
 import { clamp, rubber, snapSpring, spring, stepSpring, unrubber, VelocityTracker, type Spring } from "./physics";
@@ -209,7 +209,7 @@ type StillUpload = { plane: GalleryPlane; picture: Picture; swap: boolean; textu
 
 /**
  * The single WebGL surface behind the project gallery. It draws one plane per media item, mirrors
- * each item's in-flow box every frame, shapes the column towards the screen edges (`edges.ts`),
+ * each item's in-flow box every frame, curls the column away at the screen edges (`curl.ts`),
  * and runs focus mode: the chosen plane grows to fill the free part of the screen while the gaps
  * around it open. In focus mode the column is a pager: `page` says which item is centred, fractions
  * included, so a finger can hold it anywhere between two items. Zooming grows the plane itself.
@@ -230,7 +230,8 @@ export class GalleryStage {
   private lastScrollY = 0;
   private scrolledAt = -Infinity;
   private fingerMovedAt = -Infinity;
-  private edge: EdgeStyle = DEFAULT_EDGE;
+  /** A menu or an overlay lies over the gallery. */
+  private covered = false;
   private width = 1;
   private height = 1;
   private focusIndex: number | null = null;
@@ -319,6 +320,7 @@ export class GalleryStage {
         uCanvas: { value: [1, 0] },
         uRect: { value: [0, 0, 1, 1] },
         uBend: { value: 0 },
+        uNarrowOnly: { value: 0 },
         uPlane: { value: [1, 1] },
         uDpr: { value: 1 },
         uSpread: { value: 0 },
@@ -428,7 +430,7 @@ export class GalleryStage {
     if (!plane) return null;
     const box = plane.el.getBoundingClientRect();
     const cx = box.left + box.width / 2;
-    const bend = this.edgeBend;
+    const bend = this.bend;
     const top = this.project(cx, box.top, bend);
     const bottom = this.project(cx, box.bottom, bend);
     const middle = this.project(cx, box.top + box.height / 2, bend);
@@ -825,8 +827,10 @@ export class GalleryStage {
     };
   }
 
-  setEdge(style: EdgeStyle) {
-    this.edge = style;
+  /** Under a menu or an overlay the clips stop: they would take the time its own movement needs. */
+  setCovered(covered: boolean) {
+    if (covered === this.covered) return;
+    this.covered = covered;
     this.invalidate();
   }
 
@@ -996,7 +1000,7 @@ export class GalleryStage {
       plane.loaded = this.planeHasRealTexture(plane) ? Math.min(1, plane.loaded + step) : 0;
       if ((plane.previewed > 0 && plane.previewed < 1) || (plane.loaded > 0 && plane.loaded < 1)) busy = true;
 
-      plane.bend = this.edgeBend * (1 - plane.focusWeight);
+      plane.bend = this.bend * (1 - plane.focusWeight);
       plane.rect = rect;
 
       const gap = Math.max(0, Math.abs(rect.cy - this.height / 2) - rect.h / 2);
@@ -1043,6 +1047,7 @@ export class GalleryStage {
     uniforms.uCanvas.value = [this.canvasHeight, this.canvasTop];
     uniforms.uRect.value = [plane.rect.cx, plane.rect.cy, plane.rect.w, plane.rect.h];
     uniforms.uBend.value = plane.bend;
+    uniforms.uNarrowOnly.value = this.overscan ? 1 : 0;
     uniforms.uPlane.value = [plane.rect.w, plane.rect.h];
     uniforms.uDpr.value = this.renderer.dpr;
     uniforms.uSpread.value = this.videoSpread(plane, texture);
@@ -1087,12 +1092,12 @@ export class GalleryStage {
   private project(x: number, y: number, bend: number) {
     const halfW = this.width / 2;
     const halfH = this.height / 2;
-    const bent = bendEdge((halfH - y) / halfH, bend);
+    const bent = curlAt((halfH - y) / halfH, bend, this.overscan > 0);
     return { x: halfW + (x - halfW) * bent.scale, y: halfH - bent.y * halfH, scale: bent.scale };
   }
 
-  private get edgeBend() {
-    return this.options.reducedMotion ? 0 : edgeBend(this.edge, this.options.mobile);
+  private get bend() {
+    return this.options.reducedMotion ? 0 : curlStrength(this.options.mobile);
   }
 
   private get openTarget() {
@@ -1369,7 +1374,7 @@ export class GalleryStage {
 
   /** Plays the clips on screen, most central first, or only the opened one; any other rests on its last picture. */
   private manageVideos() {
-    const limit = document.hidden ? 0 : this.lite ? MAX_PLAYING_VIDEOS_LITE : MAX_PLAYING_VIDEOS;
+    const limit = document.hidden || this.covered ? 0 : this.lite ? MAX_PLAYING_VIDEOS_LITE : MAX_PLAYING_VIDEOS;
     const candidates = this.planes
       .filter((plane) => plane.isVideo && plane.onScreen)
       .filter((plane) => this.focusIndex === null || plane.index === this.focusIndex)
