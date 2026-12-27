@@ -1,10 +1,9 @@
 /**
  * One program draws every gallery plane. Planes are laid out in CSS pixels (y down, from the top of
- * the viewport), then shaped by their screen height: flat through the middle, and curled, magnified or
- * stretched towards the top and bottom of the screen (`edges.ts` has the same maths and the list of
- * shapes, in this order). The canvas can be taller than the viewport (touch screens draw past both edges),
- * so the bend is worked out in viewport pixels and only then placed on the canvas. GLSL ES 1.0 so the
- * same source runs on a WebGL 1 fallback context.
+ * the viewport), then shaped by their screen height: flat, or curled away towards the
+ * top and bottom of the screen (`edges.ts` has the same maths). The canvas can be taller than the viewport
+ * (touch screens draw past both edges), so the bend is worked out in viewport pixels and only then placed
+ * on the canvas. GLSL ES 1.0 so the same source runs on a WebGL 1 fallback context.
  */
 export const GALLERY_VERTEX = /* glsl */ `
 attribute vec3 position;
@@ -15,38 +14,24 @@ uniform vec2 uViewport;
 uniform vec2 uCanvas;
 uniform vec4 uRect;
 uniform float uBend;
-uniform float uEdge;
 
 varying vec2 vUv;
 
-/* From a height (0 = middle, 1 = top edge): how wide things are there, and where it is drawn. */
-vec2 bendEdge(float ny) {
+/* How wide things are at a height (0 = middle, 1 = top edge), and how much closer to the middle. */
+float curl(float ny) {
   float c = min(abs(ny), 1.8);
-  if (uBend < 0.0005) return vec2(1.0, ny);
-  if (uEdge < 0.5) {
-    float s = 2.5 / (2.5 + uBend * c * c);
-    return vec2(s, ny * s);
-  }
-  if (uEdge < 1.5) {
-    float s = 2.5 / (2.5 - min(1.3 * uBend * c * c, 0.9));
-    return vec2(s, ny * s);
-  }
-  if (uEdge < 2.5) {
-    float pull = 1.5 * uBend * c * c;
-    return vec2(1.0 - min(0.3 * pull, 0.4), ny * (1.0 + pull));
-  }
-  return vec2(1.0, ny);
+  return 2.5 / (2.5 + uBend * c * c);
 }
 
 void main() {
   vec2 halfViewport = uViewport * 0.5;
   vec2 px = uRect.xy + position.xy * vec2(uRect.z, -uRect.w);
   vec2 centered = vec2(px.x - halfViewport.x, halfViewport.y - px.y);
-  vec2 bent = bendEdge(centered.y / halfViewport.y);
-  float y = halfViewport.y - bent.y * halfViewport.y - uCanvas.y;
+  float scale = curl(centered.y / halfViewport.y);
+  float y = halfViewport.y - centered.y * scale - uCanvas.y;
   /* The w makes the picture narrow evenly within a strip; without it straight lines come out wavy. */
-  float w = 1.0 / bent.x;
-  gl_Position = vec4(vec2(centered.x * bent.x / halfViewport.x, 1.0 - 2.0 * y / uCanvas.x) * w, 0.0, w);
+  float w = 1.0 / scale;
+  gl_Position = vec4(vec2(centered.x * scale / halfViewport.x, 1.0 - 2.0 * y / uCanvas.x) * w, 0.0, w);
   vUv = uv;
 }
 `;

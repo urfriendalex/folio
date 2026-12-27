@@ -45,8 +45,10 @@ const WHEEL_STEP_PX = 48;
 const WHEEL_IDLE_MS = 130;
 const WHEEL_LOCK_MS = 420;
 const SCROLL_RESTORATION_WAIT_MS = 400;
-/** Space between an opened item and the header above it, or the controls below it. */
-const CONTROLS_GAP_PX = 12;
+/** Space between an opened item and the logo above it, or the controls below it. */
+const CONTROLS_GAP_PX = 20;
+/** The part of the logo's line box below its letters. */
+const LOGO_DESCENT = 0.17;
 /** How much of the screen an arrow key moves a zoomed picture by. */
 const KEY_PAN_RATIO = 0.25;
 /** From this width up an opened item leaves a wider strip at each side. */
@@ -75,6 +77,20 @@ function setToolbarAway(away: boolean) {
   /* The window, not the viewport: on an iPhone the page also shows below that, behind the address bar. */
   const bottom = Math.max(window.innerHeight, window.outerHeight);
   toolbar.style.setProperty("--gallery-toolbar-exit-y", `${Math.max(0, bottom - top) + TOOLBAR_SHADOW_PX}px`);
+}
+
+/**
+ * How far down the header is seen to reach: to the foot of the logo's letters, which the menu icon and the
+ * links are level with. The header's own box goes on below that, and nobody can see it.
+ */
+function logoFoot() {
+  const header = document.querySelector<HTMLElement>("[data-app-navbar]");
+  const logo = header?.querySelector<HTMLElement>("a");
+  if (!header || !logo) return 48;
+  const { offsetHeight } = logo;
+  let top = 0;
+  for (let node: HTMLElement | null = logo; node && node !== header; node = node.offsetParent as HTMLElement | null) top += node.offsetTop;
+  return top + offsetHeight * (1 - LOGO_DESCENT);
 }
 
 const REST_VIEW: GalleryViewState = { focus: null, zoomed: false, zoomedFull: false };
@@ -339,8 +355,7 @@ export function ProjectGallery({ project, edgePicker = false }: ProjectGalleryPr
     const stage = stageRef.current;
     const controls = controlsRef.current;
     if (!stage || !controls) return;
-    const header = document.querySelector<HTMLElement>("[data-app-navbar]");
-    const top = (header?.offsetHeight ?? 72) + CONTROLS_GAP_PX;
+    const top = logoFoot() + CONTROLS_GAP_PX;
     const bottom = Number.parseFloat(getComputedStyle(controls).bottom) + controls.offsetHeight + CONTROLS_GAP_PX;
     /* With a mouse the strip at the side holds the marks; most screens are too low for it to cost any size. */
     const marks = window.innerWidth >= MARKS_WIDE_PX && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
@@ -713,6 +728,7 @@ export function ProjectGallery({ project, edgePicker = false }: ProjectGalleryPr
     const pointers = pointersRef.current;
     if (!stage || pointers.size >= 2) return;
     window.clearTimeout(closeTimerRef.current);
+    stage.lean(false);
     pointers.set(event.pointerId, {
       startX: event.clientX,
       startY: event.clientY,
@@ -837,8 +853,10 @@ export function ProjectGallery({ project, edgePicker = false }: ProjectGalleryPr
     const closing = onItem && !zoomed && !mouse;
     lastTapRef.current = { x, y, time, closing };
     if (onItem && zoomed) stage.resetView();
-    else if (closing) closeTimerRef.current = window.setTimeout(exitFocus, DOUBLE_TAP_MS);
-    else exitFocus();
+    else if (closing) {
+      stage.lean(true);
+      closeTimerRef.current = window.setTimeout(exitFocus, DOUBLE_TAP_MS);
+    } else exitFocus();
   };
 
   /* ---------------------------------------------------------------------------------------------

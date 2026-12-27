@@ -1,7 +1,7 @@
 import { Mesh, Plane, Program, Renderer, Texture, Transform } from "ogl";
 import type { ProjectMediaAsset, ProjectMediaSlot } from "@/content/projects/types";
 import { getGalleryCanvas } from "./canvasRegistry";
-import { bendEdge, DEFAULT_EDGE, edgeBend, edgeShapeIndex, type EdgeStyle } from "./edges";
+import { bendEdge, DEFAULT_EDGE, edgeBend, type EdgeStyle } from "./edges";
 import { galleryAsset, galleryStillSrc, optimizedImageUrl, previewImageUrl } from "./media";
 import { discardPicture, loadImage, loadPicture, type Picture } from "./pictures";
 import { clamp, rubber, snapSpring, spring, stepSpring, unrubber, VelocityTracker, type Spring } from "./physics";
@@ -45,16 +45,27 @@ const MAX_PLAYING_VIDEOS = 3;
 const MAX_PLAYING_VIDEOS_LITE = 2;
 /** While the page scrolls, clips get a new picture this often between them; at rest, every frame may bring one. */
 const SCROLLING_REFRESH_MS = 1000 / 60;
+/** The page counts as scrolling, and a finger as moving, until this long after it last did. */
+const STILL_AFTER_MS = 120;
+/** A clip plays on through a movement, unless copying its picture usually takes this long or it only just starts. */
+const SLOW_COPY_MS = 8;
+const CLIP_UNDER_WAY_MS = 250;
 /** Longest frame step fed to the dampers; a tab coming back from the background must not jump. */
 const MAX_DT = 1 / 20;
 const APPEAR_RISE_PX = 56;
 const APPEAR_STAGGER_S = 0.07;
-const FOCUS_GAP_RATIO = 0.08;
+/** Added to the gap on each side of an opened item, as a share of the screen height. */
+const FOCUS_GAP_RATIO = 0.16;
+/** How far the items around an opened one fade into the page. */
+const FOCUS_DIM = 0.7;
 /** Spring speeds (1/s): opening and closing, stepping between items, zoom settling, a pan gliding out. */
-const OPEN_OMEGA = 16;
+const OPEN_OMEGA = 19;
 const PAGE_OMEGA = 17;
-const ZOOM_OMEGA = 17;
+const ZOOM_OMEGA = 20;
 const GLIDE_OMEGA = 6;
+/** Where a tapped item drifts to, and how fast, while a second tap may still turn that into a zoom. */
+const LEAN_OPEN = 0.7;
+const LEAN_OMEGA = 6;
 /** Panning by wheel follows this closely; one notch of a mouse wheel is a jump and gets `ZOOM_OMEGA`. */
 const SCROLL_OMEGA = 32;
 /** With reduced motion a released swipe still has to travel; it just gets there at once. */
@@ -154,6 +165,8 @@ class GalleryPlane {
   /** Not drawn yet: the page or a flight still shows the item. */
   held = false;
   focusWeight = 0;
+  /** How much another item has taken over the screen, 0 to 1. */
+  aside = 0;
   /** Zoom, and how far the zoomed picture's centre is from the free area's centre, in CSS px. */
   zoom: Spring = spring(1);
   panX: Spring = spring();
@@ -215,14 +228,15 @@ export class GalleryStage {
   private raf = 0;
   private lastTime = 0;
   private lastScrollY = 0;
-  private velocity = 0;
-  private bend = 0;
+  private scrolledAt = -Infinity;
+  private fingerMovedAt = -Infinity;
   private edge: EdgeStyle = DEFAULT_EDGE;
   private width = 1;
   private height = 1;
   private focusIndex: number | null = null;
   /** 0 = the resting column, 1 = focus mode. */
   private open: Spring = spring();
+  private leaning = false;
   /** The item in the middle of the screen in focus mode; whole numbers are items. */
   private page: Spring = spring();
   private pageTarget = 0;
@@ -264,6 +278,8 @@ export class GalleryStage {
   private toldPage = 0;
   /** The clip whose picture was sent last, so that two playing at once take turns. */
   private lastVideoRefresh = 0;
+  /** Milliseconds a copy of a clip's picture usually takes. One slow copy says nothing: the browser was busy. */
+  private copyCost = 0;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = new Renderer({
@@ -303,7 +319,6 @@ export class GalleryStage {
         uCanvas: { value: [1, 0] },
         uRect: { value: [0, 0, 1, 1] },
         uBend: { value: 0 },
-        uEdge: { value: edgeShapeIndex(DEFAULT_EDGE) },
         uPlane: { value: [1, 1] },
         uDpr: { value: 1 },
         uSpread: { value: 0 },
@@ -333,9 +348,8 @@ export class GalleryStage {
   attach(items: GalleryItemInput[], options: GalleryAttachOptions) {
     this.detach();
     this.options = options;
-    this.bend = this.bendAt(0);
     this.lastScrollY = window.scrollY;
-    this.velocity = 0;
+    this.scrolledAt = -Infinity;
     this.attachedAt = performance.now();
     this.canvas.style.display = "block";
     this.resize(true);
@@ -414,7 +428,7 @@ export class GalleryStage {
     if (!plane) return null;
     const box = plane.el.getBoundingClientRect();
     const cx = box.left + box.width / 2;
-    const bend = this.bendAt(0);
+    const bend = this.edgeBend;
     const top = this.project(cx, box.top, bend);
     const bottom = this.project(cx, box.bottom, bend);
     const middle = this.project(cx, box.top + box.height / 2, bend);
@@ -428,6 +442,7 @@ export class GalleryStage {
     if (this.focusIndex !== null) this.resetPlaneView(this.planes[this.focusIndex]);
     this.gesture = null;
     this.spilling = false;
+    this.leaning = false;
     this.focusIndex = next;
     if (next !== null) {
       this.pageTarget = next;
@@ -451,6 +466,13 @@ export class GalleryStage {
 
   get focus() {
     return this.focusIndex;
+  }
+
+  /** A tap has to wait for a possible second one before it closes the item: this shows it was felt. */
+  lean(on: boolean) {
+    if (on === this.leaning) return;
+    this.leaning = on && !this.options.reducedMotion;
+    this.invalidate();
   }
 
   get zoomed() {
@@ -479,7 +501,7 @@ export class GalleryStage {
   /** The page was scrolled from code under focus mode: not a movement to react to. */
   skipScroll() {
     this.lastScrollY = window.scrollY;
-    this.velocity = 0;
+    this.scrolledAt = -Infinity;
     this.invalidate();
   }
 
@@ -498,6 +520,7 @@ export class GalleryStage {
 
   dragPage(dy: number, time: number) {
     if (this.gesture !== "page") return;
+    this.fingerMovedAt = performance.now();
     this.speed.add(0, dy, time);
     this.swipe.distance += dy;
     this.page.x -= dy / this.pageLength(dy < 0 ? 1 : -1);
@@ -651,6 +674,7 @@ export class GalleryStage {
   moveView(scale: number | null, fromX: number, fromY: number, toX: number, toY: number, time: number) {
     const plane = this.focusedPlane();
     if (!plane || this.gesture !== "view") return;
+    this.fingerMovedAt = performance.now();
     this.speed.add(toX - fromX, toY - fromY, time);
     const fit = this.fitRect(plane);
     const grip = this.grip;
@@ -801,11 +825,8 @@ export class GalleryStage {
     };
   }
 
-  /** The new shape grows out of a flat column. */
   setEdge(style: EdgeStyle) {
-    if (style === this.edge) return;
     this.edge = style;
-    if (!this.options.reducedMotion) this.bend = 0;
     this.invalidate();
   }
 
@@ -903,22 +924,15 @@ export class GalleryStage {
     const reduced = this.options.reducedMotion;
 
     const scrollY = window.scrollY;
-    const rawVelocity = (scrollY - this.lastScrollY) / dt;
+    if (scrollY !== this.lastScrollY) this.scrolledAt = now;
     this.lastScrollY = scrollY;
-    this.velocity = damp(this.velocity, reduced ? 0 : rawVelocity, 14, dt);
-    if (Math.abs(this.velocity) < 2) this.velocity = 0;
-    else busy = true;
-
-    const bendTarget = this.bendAt(Math.abs(this.velocity));
-    this.bend = damp(this.bend, bendTarget, 12, dt);
-    if (!settled(this.bend, bendTarget)) busy = true;
+    if (this.scrolling(now)) busy = true;
 
     const elapsed = (now - this.attachedAt) / 1000;
     const last = this.planes.length - 1;
 
-    const openTarget = this.focusIndex === null ? 0 : 1;
-    if (reduced) snapSpring(this.open, openTarget);
-    else if (stepSpring(this.open, openTarget, OPEN_OMEGA, dt)) busy = true;
+    if (reduced) snapSpring(this.open, this.openTarget);
+    else if (stepSpring(this.open, this.openTarget, this.leaning ? LEAN_OMEGA : OPEN_OMEGA, dt)) busy = true;
     if (this.gesture !== "page" && !this.spilling) {
       if (reduced && this.pageOmega !== REDUCED_OMEGA) snapSpring(this.page, this.pageTarget);
       else if (stepSpring(this.page, this.pageTarget, this.pageOmega, dt)) busy = true;
@@ -933,7 +947,9 @@ export class GalleryStage {
     for (const plane of this.planes) {
       const box = plane.el.getBoundingClientRect();
       plane.base = { cx: box.left + box.width / 2, cy: box.top + box.height / 2, w: box.width, h: box.height };
-      plane.focusWeight = this.open.x * Math.max(0, 1 - Math.abs(page - plane.index));
+      const share = Math.max(0, 1 - Math.abs(page - plane.index));
+      plane.focusWeight = this.open.x * share;
+      plane.aside = this.open.x * (1 - share);
       if (this.stepView(plane, dt)) busy = true;
     }
 
@@ -980,7 +996,7 @@ export class GalleryStage {
       plane.loaded = this.planeHasRealTexture(plane) ? Math.min(1, plane.loaded + step) : 0;
       if ((plane.previewed > 0 && plane.previewed < 1) || (plane.loaded > 0 && plane.loaded < 1)) busy = true;
 
-      plane.bend = this.bend * (1 - plane.focusWeight);
+      plane.bend = this.edgeBend * (1 - plane.focusWeight);
       plane.rect = rect;
 
       const gap = Math.max(0, Math.abs(rect.cy - this.height / 2) - rect.h / 2);
@@ -1027,14 +1043,13 @@ export class GalleryStage {
     uniforms.uCanvas.value = [this.canvasHeight, this.canvasTop];
     uniforms.uRect.value = [plane.rect.cx, plane.rect.cy, plane.rect.w, plane.rect.h];
     uniforms.uBend.value = plane.bend;
-    uniforms.uEdge.value = edgeShapeIndex(this.edge);
     uniforms.uPlane.value = [plane.rect.w, plane.rect.h];
     uniforms.uDpr.value = this.renderer.dpr;
     uniforms.uSpread.value = this.videoSpread(plane, texture);
     uniforms.uMedia.value = [plane.asset.width, plane.asset.height];
     uniforms.uPreview.value = plane.previewed;
     uniforms.uLoaded.value = texture ? plane.loaded : 0;
-    uniforms.uAlpha.value = plane.alpha;
+    uniforms.uAlpha.value = plane.alpha * (1 - FOCUS_DIM * plane.aside);
     uniforms.uRadius.value = Math.min(plane.radius, plane.rect.w / 2, plane.rect.h / 2);
   }
 
@@ -1072,13 +1087,30 @@ export class GalleryStage {
   private project(x: number, y: number, bend: number) {
     const halfW = this.width / 2;
     const halfH = this.height / 2;
-    const bent = bendEdge(this.edge, (halfH - y) / halfH, bend);
+    const bent = bendEdge((halfH - y) / halfH, bend);
     return { x: halfW + (x - halfW) * bent.scale, y: halfH - bent.y * halfH, scale: bent.scale };
   }
 
-  /** How strong the edge shape is while the page scrolls this fast (px/s). */
-  private bendAt(speed: number) {
-    return this.options.reducedMotion ? 0 : edgeBend(this.edge, speed, this.options.mobile);
+  private get edgeBend() {
+    return this.options.reducedMotion ? 0 : edgeBend(this.edge, this.options.mobile);
+  }
+
+  private get openTarget() {
+    if (this.focusIndex === null) return 0;
+    return this.leaning ? LEAN_OPEN : 1;
+  }
+
+  private scrolling(now: number) {
+    return now - this.scrolledAt < STILL_AFTER_MS;
+  }
+
+  /** An item is opening or closing, the column travels, or a zoom changes: every late frame would show. */
+  private travelling(now: number) {
+    if (Math.abs(this.open.x - this.openTarget) > TRAVEL_REST) return true;
+    const plane = this.focusedPlane();
+    if (!plane) return false;
+    if (this.gesture) return now - this.fingerMovedAt < STILL_AFTER_MS;
+    return Math.abs(this.page.x - this.pageTarget) > TRAVEL_REST || Math.abs(plane.zoom.x - plane.zoomTarget) > TRAVEL_REST;
   }
 
   private focusedPlane() {
@@ -1362,22 +1394,25 @@ export class GalleryStage {
   }
 
   /**
-   * Safari takes most of a 120 Hz frame to copy one picture of a clip. So it is one clip per frame, none
-   * along with a strip of a still, and none while an item opens or the column travels to the next one: a
-   * clip that rests for that moment goes unnoticed, a movement that stutters does not. While the page
-   * scrolls, all clips together cost no more than one does. Returns whether a picture is still waiting.
+   * Safari can take most of a 120 Hz frame to copy one picture of a clip, and far longer when it is busy.
+   * So it is one clip per frame, and none along with a strip of a still. An opened clip plays on while it
+   * grows or is zoomed: a picture that stops for that and then jumps looks like the page got stuck. Only
+   * where copying is always slow does it rest until the movement is over. While the page scrolls, all clips
+   * together cost no more than one does. Returns whether a picture is still waiting.
    */
   private refreshVideos(now: number, uploading: boolean) {
     const stale = this.planes.filter((plane) => plane.videoStale && plane.videoTexture && plane.mesh.visible);
     if (!stale.length) return false;
-    const opening = Math.abs(this.open.x - (this.focusIndex === null ? 0 : 1)) > TRAVEL_REST;
-    const stepping = this.focusIndex !== null && !this.gesture && Math.abs(this.page.x - this.pageTarget) > TRAVEL_REST;
-    /* A little slack, or a 60 Hz screen would skip every other frame. */
-    const early = this.velocity !== 0 && now - this.lastVideoRefresh < SCROLLING_REFRESH_MS - 4;
-    if (uploading || opening || stepping || early) return true;
     const next = stale.reduce((a, b) => (b.videoRefreshedAt < a.videoRefreshedAt ? b : a));
+    const risky = this.copyCost > SLOW_COPY_MS || now - next.videoRefreshedAt > CLIP_UNDER_WAY_MS;
+    /* A little slack, or a 60 Hz screen would skip every other frame. */
+    const early = this.scrolling(now) && now - this.lastVideoRefresh < SCROLLING_REFRESH_MS - 4;
+    if (uploading || early || (risky && this.travelling(now))) return true;
     next.videoStale = false;
+    const started = performance.now();
     next.videoTexture!.needsUpdate = true;
+    next.videoTexture!.update();
+    this.copyCost += (performance.now() - started - this.copyCost) * 0.1;
     next.videoRefreshedAt = now;
     this.lastVideoRefresh = now;
     if (!next.videoReady) {

@@ -149,14 +149,6 @@
   justify-self: end;
 }
 
-/* No room to centre anything on a phone; equal gaps still keep the three groups apart. */
-@media (max-width: 48rem) {
-  .controls {
-    display: flex;
-    justify-content: space-between;
-  }
-}
-
 /* The glass stays mostly page colour: the glyphs are page ink, and pictures of any colour pass below. */
 .controlButton,
 .position {
@@ -318,7 +310,7 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  min-height: 1.75rem;
+  min-height: 2.5rem;
   padding-inline: 0.55rem;
   margin: 0;
   border-radius: var(--radius-panel-sm);
@@ -350,10 +342,14 @@
   }
 }
 
-/* Thumbs get full-size buttons; the narrowest phones have no room for that and keep the wider target. */
-@media (pointer: coarse) and (min-width: 23.4rem) {
+/* Thumbs get full-size buttons; narrow phones have no room for that and keep the wider target. */
+@media (pointer: coarse) and (min-width: 24.3rem) {
   .controlButton {
     min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .position {
     min-height: 2.75rem;
   }
 }
