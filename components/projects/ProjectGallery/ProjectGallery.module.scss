@@ -102,13 +102,17 @@
   /* Past the bottom of the viewport; an iPhone also shows the page behind its address bar. */
   --controls-exit: 0.5rem;
   bottom: var(--controls-inset);
-  display: flex;
+  /* Zoom at one side, the way out at the other, and moving between items right in the middle. */
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
   gap: 0.35rem;
   transform: translate3d(0, calc(100% + var(--controls-inset) + var(--controls-exit)), 0);
   visibility: hidden;
   pointer-events: none;
+  /* Holding a button on a phone would select its glyph. */
+  -webkit-user-select: none;
+  user-select: none;
   transition:
     transform 320ms var(--ease-move),
     visibility 0s linear 320ms;
@@ -122,17 +126,47 @@
     visibility 0s;
 }
 
-.controls[data-visible="true"] .controlGroup {
+.controls[data-visible="true"] .controlGroup,
+.controls[data-visible="true"] .stepGroup .controlButton {
   pointer-events: auto;
+}
+
+/* The counter lets touches through. It is in the middle of the bottom edge, where Safari on an iPhone
+   looks for a toolbar: finding one, it paints the area behind its address bar in one flat colour. */
+.controls[data-visible="true"] .stepGroup {
+  pointer-events: none;
 }
 
 .controlGroup {
   display: inline-flex;
+  align-items: center;
+  justify-self: start;
   gap: 0.35rem;
   cursor: default;
 }
 
+.closeGroup {
+  justify-self: end;
+}
+
+/* No room to centre anything on a phone; equal gaps still keep the three groups apart. */
+@media (max-width: 48rem) {
+  .controls {
+    display: flex;
+    justify-content: space-between;
+  }
+}
+
+/* The glass stays mostly page colour: the glyphs are page ink, and pictures of any colour pass below. */
+.controlButton,
+.position {
+  --control-glass: color-mix(in srgb, var(--bg-color) 80%, transparent);
+  --control-line: color-mix(in srgb, var(--fg-color) 18%, transparent);
+}
+
 .controlButton {
+  --glyph-lean: none;
+  --glyph-push: none;
   appearance: none;
   position: relative;
   min-width: 2.5rem;
@@ -149,6 +183,33 @@
   letter-spacing: var(--tracking-label-sm);
   text-transform: lowercase;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.controlButton[data-motion] {
+  font-size: 0.8rem;
+  letter-spacing: 0;
+}
+
+.controlButton[data-motion="up"] {
+  --glyph-lean: translateY(-2px);
+  --glyph-push: translateY(-4px);
+}
+
+.controlButton[data-motion="down"] {
+  --glyph-lean: translateY(2px);
+  --glyph-push: translateY(4px);
+}
+
+.controlButton[data-motion="grow"] {
+  --glyph-lean: scale(1.2);
+  --glyph-push: scale(1.35);
+}
+
+.controlButton[data-motion="shrink"] {
+  --glyph-lean: scale(0.8);
+  --glyph-push: scale(0.65);
 }
 
 /* A real sibling layer keeps Chromium blur and glyph blending independent. */
@@ -156,17 +217,17 @@
   position: absolute;
   z-index: 3;
   inset: 0;
-  border: 1px solid color-mix(in srgb, var(--overlay-immersive-fg) 20%, transparent);
+  border: 1px solid var(--control-line);
   border-radius: inherit;
   corner-shape: squircle;
-  background: color-mix(in srgb, var(--bg-color) 62%, transparent);
+  background: var(--control-glass);
   -webkit-backdrop-filter: var(--overlay-immersive-backdrop-filter);
   backdrop-filter: var(--overlay-immersive-backdrop-filter);
   pointer-events: none;
   transition:
-    transform 120ms var(--ease-out),
-    background 140ms var(--ease-out),
-    border-color 140ms var(--ease-out);
+    transform 220ms var(--ease-out),
+    background 160ms var(--ease-out),
+    border-color 160ms var(--ease-out);
 }
 
 /* Keep the visible control compact while preserving a 44px touch target. */
@@ -184,38 +245,73 @@
   display: block;
   color: var(--fg-color);
   transition:
-    transform 120ms var(--ease-out),
-    color 140ms var(--ease-out);
+    transform 220ms var(--ease-out),
+    color 160ms var(--ease-out);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .controlButton:hover .controlGlass {
-    background: color-mix(in srgb, var(--overlay-immersive-fg) 15%, transparent);
-    border-color: color-mix(in srgb, var(--overlay-immersive-fg) 28%, transparent);
+/* Picked out, it turns nearly solid. Clearer glass would let a dark picture swallow the glyph. */
+@mixin control-lit {
+  --control-glass: color-mix(in srgb, color-mix(in srgb, var(--fg-color) 9%, var(--bg-color)) 96%, transparent);
+  --control-line: color-mix(in srgb, var(--fg-color) 55%, transparent);
+
+  .controlGlyph {
+    transform: var(--glyph-lean);
   }
 }
 
-.controlButton:focus-visible:not(:where([data-input-modality="pointer"] *)) .controlGlass {
-  background: color-mix(in srgb, var(--overlay-immersive-fg) 15%, transparent);
-  border-color: color-mix(in srgb, var(--overlay-immersive-fg) 28%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .controlButton:hover:not([aria-disabled="true"]) {
+    @include control-lit;
+  }
 }
 
-.controlButton:active .controlGlass,
-.controlButton:active .controlGlyph {
-  transform: scale(0.96);
+/* The ring sits on the glass: around the button it would be page ink on whatever the picture is. */
+.controlButton:focus-visible:not(:where([data-input-modality="pointer"] *)) {
+  outline: none;
+
+  .controlGlass {
+    outline: var(--focus-ring);
+    outline-offset: -5px;
+  }
+
+  &:not([aria-disabled="true"]) {
+    @include control-lit;
+  }
 }
 
-.controlButton:disabled {
+/* Down at once, back up a little slower. */
+.controlButton:active:not([aria-disabled="true"]) {
+  @include control-lit;
+
+  .controlGlass,
+  .controlGlyph {
+    transition-duration: 60ms;
+  }
+
+  .controlGlass {
+    transform: scale(0.93);
+  }
+
+  .controlGlyph {
+    transform: var(--glyph-push);
+  }
+}
+
+.controlButton[aria-disabled="true"] {
+  --control-glass: color-mix(in srgb, var(--bg-color) 62%, transparent);
+  --control-line: color-mix(in srgb, var(--fg-color) 9%, transparent);
   cursor: default;
+
+  .controlGlyph {
+    color: color-mix(in srgb, var(--fg-color) 34%, transparent);
+  }
 }
 
-.controlButton:disabled .controlGlass {
-  border-color: color-mix(in srgb, var(--overlay-immersive-fg) 10%, transparent);
-  background: color-mix(in srgb, var(--bg-color) 40%, transparent);
-}
-
-.controlButton:disabled .controlGlyph {
-  color: color-mix(in srgb, var(--fg-color) 32%, transparent);
+/* A tap on the picture or a pinch puts the zoom back, and the two groups beside this need the room. */
+@media (pointer: coarse) and (max-width: 30rem) {
+  .resetButton {
+    display: none;
+  }
 }
 
 .position {
@@ -278,8 +374,8 @@
     transition: none;
   }
 
-  .controlButton:active .controlGlass,
-  .controlButton:active .controlGlyph {
-    transform: none;
+  .controlButton .controlGlass,
+  .controlButton .controlGlyph {
+    transform: none !important;
   }
 }

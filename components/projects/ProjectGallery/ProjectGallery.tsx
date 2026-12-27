@@ -27,6 +27,7 @@ import { clamp } from "@/lib/gallery/physics";
 import type { GalleryItemStage, GalleryStage, GalleryViewState } from "@/lib/gallery/stage";
 import { PROJECT_MEDIA_MOBILE_QUERY, PROJECT_STILL_IMAGE_SIZES } from "@/lib/projectMedia";
 import { getLenis } from "@/lib/smoothScroll";
+import { ControlButton } from "./ControlButton";
 import { GalleryEdgePicker } from "./GalleryEdgePicker";
 import { GalleryMarks } from "./GalleryMarks";
 import styles from "./ProjectGallery.module.scss";
@@ -398,6 +399,10 @@ export function ProjectGallery({ project, edgePicker = false }: ProjectGalleryPr
     const current = stage?.focus ?? null;
     if (stage && current !== null) {
       if (current !== openedAtRef.current) scrollPageToItem(current);
+      /* The controls are about to go, and the item opened first may be far away by now. */
+      if (document.activeElement?.closest("[data-gallery-controls], [data-gallery-index]")) {
+        itemRefs.current[current]?.querySelector("button")?.focus({ preventScroll: true });
+      }
       stage.setFocus(null);
     }
     setToolbarAway(false);
@@ -915,80 +920,75 @@ export function ProjectGallery({ project, edgePicker = false }: ProjectGalleryPr
           onPointerUp={focused ? handleLayerPointerUp : undefined}
           onPointerCancel={focused ? handleLayerPointerUp : undefined}
         >
-          <div ref={controlsRef} className={styles.controls} data-visible={focused ? "true" : undefined}>
+          <div
+            ref={controlsRef}
+            className={styles.controls}
+            data-gallery-controls="true"
+            data-visible={focused ? "true" : undefined}
+          >
             <div className={styles.controlGroup} role="group" aria-label="Media zoom controls">
-              <button
-                type="button"
-                className={styles.controlButton}
+              <ControlButton
+                label="Zoom out media"
+                motion="shrink"
+                open={focused}
+                spent={!view.zoomed}
                 onClick={() => stageRef.current?.zoomBy(1 / ZOOM_FACTOR)}
-                disabled={!focused || !view.zoomed}
-                aria-label="Zoom out media"
               >
-                <span className={styles.controlGlass} aria-hidden="true" />
-                <span className={styles.controlGlyph}>-</span>
-              </button>
-              <button
-                type="button"
-                className={styles.controlButton}
+                −
+              </ControlButton>
+              <ControlButton
+                label="Reset media zoom and position"
+                className={styles.resetButton}
+                open={focused}
+                spent={!view.zoomed}
                 onClick={() => stageRef.current?.resetView()}
-                disabled={!focused || !view.zoomed}
-                aria-label="Reset media zoom and position"
               >
-                <span className={styles.controlGlass} aria-hidden="true" />
-                <span className={styles.controlGlyph}>reset</span>
-              </button>
-              <button
-                type="button"
-                className={styles.controlButton}
+                reset
+              </ControlButton>
+              <ControlButton
+                label="Zoom in media"
+                motion="grow"
+                open={focused}
+                spent={view.zoomedFull}
                 onClick={() => stageRef.current?.zoomBy(ZOOM_FACTOR)}
-                disabled={!focused || view.zoomedFull}
-                aria-label="Zoom in media"
               >
-                <span className={styles.controlGlass} aria-hidden="true" />
-                <span className={styles.controlGlyph}>+</span>
-              </button>
+                +
+              </ControlButton>
             </div>
-            <p className={styles.position} aria-hidden="true">
-              <span className={styles.controlGlass} />
-              <span className={styles.positionText}>
-                {String((focusIndex ?? 0) + 1).padStart(2, "0")} / {String(media.length).padStart(2, "0")}
-              </span>
-            </p>
-            <div className={styles.controlGroup} role="group" aria-label="Media navigation controls">
-              <button
-                type="button"
-                className={styles.controlButton}
+            <div
+              className={`${styles.controlGroup} ${styles.stepGroup}`}
+              role="group"
+              aria-label="Media navigation controls"
+            >
+              <ControlButton
+                label="View previous media"
+                motion="up"
+                open={focused}
+                spent={!hasPrevious}
                 onClick={() => stepFocus(-1)}
-                disabled={!hasPrevious}
-                aria-label="View previous media"
               >
-                <span className={styles.controlGlass} aria-hidden="true" />
-                <span className={styles.controlGlyph} aria-hidden="true">
-                  ↑
+                ↑
+              </ControlButton>
+              <p className={styles.position} aria-hidden="true">
+                <span className={styles.controlGlass} />
+                <span className={styles.positionText}>
+                  {String((focusIndex ?? 0) + 1).padStart(2, "0")} / {String(media.length).padStart(2, "0")}
                 </span>
-              </button>
-              <button
-                type="button"
-                className={styles.controlButton}
+              </p>
+              <ControlButton
+                label="View next media"
+                motion="down"
+                open={focused}
+                spent={!hasNext}
                 onClick={() => stepFocus(1)}
-                disabled={!hasNext}
-                aria-label="View next media"
               >
-                <span className={styles.controlGlass} aria-hidden="true" />
-                <span className={styles.controlGlyph} aria-hidden="true">
-                  ↓
-                </span>
-              </button>
-              <button
-                type="button"
-                className={styles.controlButton}
-                onClick={exitFocus}
-                disabled={!focused}
-                aria-label="Back to the gallery"
-              >
-                <span className={styles.controlGlass} aria-hidden="true" />
-                <span className={styles.controlGlyph}>back</span>
-              </button>
+                ↓
+              </ControlButton>
+            </div>
+            <div className={`${styles.controlGroup} ${styles.closeGroup}`}>
+              <ControlButton label="Back to the gallery" open={focused} onClick={exitFocus}>
+                back
+              </ControlButton>
             </div>
           </div>
           <GalleryMarks
