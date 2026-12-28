@@ -8,6 +8,8 @@
  */
 
 export const GALLERY_FLIGHT_CLASS = "gallery-flight";
+/** On `html` while the page fades in after a flight. Safari shows no backdrop blur until that is over. */
+const PAGE_FADING_CLASS = "page-fading";
 const GHOST_Z_INDEX = "30";
 const FLIGHT_TIMEOUT_MS = 4000;
 const FLIGHT_DURATION_MS = 900;
@@ -212,5 +214,8 @@ export function revealPageAfterFlight() {
   if (!html.classList.contains(GALLERY_FLIGHT_CLASS)) return;
   html.classList.remove(GALLERY_FLIGHT_CLASS);
   const main = document.querySelector<HTMLElement>("main[data-app-main]");
-  main?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 560, easing: "cubic-bezier(0.33, 0, 0.2, 1)" });
+  if (!main) return;
+  html.classList.add(PAGE_FADING_CLASS);
+  const fade = main.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 560, easing: "cubic-bezier(0.33, 0, 0.2, 1)" });
+  fade.onfinish = fade.oncancel = () => html.classList.remove(PAGE_FADING_CLASS);
 }

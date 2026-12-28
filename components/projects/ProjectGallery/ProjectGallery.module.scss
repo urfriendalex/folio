@@ -106,8 +106,9 @@
   inset-inline: max(env(safe-area-inset-left), var(--content-padding-inline));
   /* Where the project toolbar was. Slides rather than fades: glass has no blur in a see-through parent. */
   --controls-inset: calc(env(safe-area-inset-bottom, 0px) + clamp(1.3rem, 3vw, 1.85rem));
-  /* Past the bottom of the viewport; an iPhone also shows the page behind its address bar. */
-  --controls-exit: 0.5rem;
+  /* On past the bottom of the viewport, so that in a narrow window these and the project bar, which come and
+     go in the same corners, are never there together. An iPhone also shows the page behind its address bar. */
+  --controls-exit: 3.5rem;
   bottom: var(--controls-inset);
   /* Nothing in the middle: Safari on an iPhone looks there for a toolbar, and finding one it paints the
      area behind its address bar in one flat colour. */
@@ -121,15 +122,15 @@
   -webkit-user-select: none;
   user-select: none;
   transition:
-    transform 320ms var(--ease-move),
-    visibility 0s linear 320ms;
+    transform var(--slide-out-small) var(--slide-out-ease),
+    visibility 0s linear var(--slide-out-small);
 }
 
 .controls[data-visible="true"] {
   transform: translate3d(0, 0, 0);
   visibility: visible;
   transition:
-    transform 460ms var(--ease-out) 140ms,
+    transform var(--slide-in-small) var(--slide-in-ease) var(--slide-in-wait-small),
     visibility 0s;
 }
 
@@ -145,9 +146,8 @@
 }
 
 .controlButton {
-  /* The glass stays mostly page colour: the glyphs are page ink, and pictures of any colour pass below. */
-  --control-glass: color-mix(in srgb, var(--bg-color) 80%, transparent);
-  --control-line: color-mix(in srgb, var(--fg-color) 18%, transparent);
+  --control-glass: color-mix(in srgb, var(--bg-color) var(--project-glass), transparent);
+  --control-line: var(--project-control-line);
   --glyph-lean: none;
   --glyph-push: none;
   appearance: none;
@@ -204,8 +204,8 @@
   border-radius: inherit;
   corner-shape: squircle;
   background: var(--control-glass);
-  -webkit-backdrop-filter: var(--overlay-immersive-backdrop-filter);
-  backdrop-filter: var(--overlay-immersive-backdrop-filter);
+  -webkit-backdrop-filter: var(--project-glass-filter);
+  backdrop-filter: var(--project-glass-filter);
   pointer-events: none;
   transition:
     transform 220ms var(--ease-out),
@@ -235,7 +235,7 @@
 /* Picked out, it turns nearly solid. Clearer glass would let a dark picture swallow the glyph. */
 @mixin control-lit {
   --control-glass: color-mix(in srgb, color-mix(in srgb, var(--fg-color) 9%, var(--bg-color)) 96%, transparent);
-  --control-line: color-mix(in srgb, var(--fg-color) 55%, transparent);
+  --control-line: var(--project-control-line-lit);
 
   .controlGlyph {
     transform: var(--glyph-lean);
@@ -281,8 +281,7 @@
 }
 
 .controlButton[aria-disabled="true"] {
-  --control-glass: color-mix(in srgb, var(--bg-color) 62%, transparent);
-  --control-line: color-mix(in srgb, var(--fg-color) 9%, transparent);
+  --control-glass: color-mix(in srgb, var(--bg-color) var(--project-glass-spent), transparent);
   cursor: default;
 
   .controlGlyph {
@@ -305,8 +304,8 @@
   transform: translate3d(0, calc(-100% - 5rem), 0);
   visibility: hidden;
   transition:
-    transform 320ms var(--ease-move),
-    visibility 0s linear 320ms;
+    transform var(--slide-out-small) var(--slide-out-ease),
+    visibility 0s linear var(--slide-out-small);
 }
 
 .position[data-visible="true"],
@@ -314,7 +313,7 @@
   transform: translate3d(0, 0, 0);
   visibility: visible;
   transition:
-    transform 460ms var(--ease-out) 140ms,
+    transform var(--slide-in-small) var(--slide-in-ease) var(--slide-in-wait-small),
     visibility 0s;
 }
 
@@ -415,6 +414,24 @@
   .controlButton {
     min-width: 2.75rem;
     min-height: 2.75rem;
+  }
+}
+
+/* Compact, like the project bar. A finger still gets 44px: the space around each button counts. */
+:global(html[data-trysize="compact"]) {
+  .controls,
+  .controlGroup {
+    gap: 0.5rem;
+  }
+
+  .controlButton {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    padding: 0 0.45rem;
+  }
+
+  .controlButton::after {
+    inset: -0.25rem;
   }
 }
 

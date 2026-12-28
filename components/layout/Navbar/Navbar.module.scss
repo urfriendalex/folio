@@ -223,8 +223,8 @@
   gap: 1rem;
   padding-block: 0.1rem;
   transition:
-    transform 620ms var(--ease-reveal),
-    opacity 220ms ease,
+    transform var(--slide-in) var(--slide-in-ease) var(--slide-in-wait),
+    opacity var(--slide-fade) ease var(--slide-in-wait),
     visibility 0ms linear 0ms;
 }
 
@@ -237,9 +237,9 @@
   pointer-events: none;
   transform: translate3d(0, calc(-100% - 5rem), 0);
   transition:
-    transform 460ms var(--ease-move),
-    opacity 220ms ease,
-    visibility 0ms linear 460ms;
+    transform var(--slide-out) var(--slide-out-ease),
+    opacity var(--slide-fade) ease,
+    visibility 0ms linear var(--slide-out);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -66,15 +66,6 @@
   .navButton:active {
     transform: none;
   }
-
-  .navButton[data-pending="true"]::before,
-  .navButton[data-pending="true"]::after {
-    animation: none;
-  }
-
-  .navButton[data-pending="true"]::before {
-    --nav-pending-angle: 210deg;
-  }
 }
 
 .toolbarTrack {
@@ -143,13 +134,13 @@
   min-height: var(--toolbar-block-height);
   padding: var(--toolbar-panel-p-block-collapsed) var(--toolbar-panel-p-inline)
     var(--toolbar-panel-p-block-collapsed);
-  border: 1px solid var(--project-toolbar-border);
+  border: 1px solid var(--project-line);
   corner-shape: squircle;
   border-radius: var(--project-toolbar-panel-radius);
-  background: var(--project-toolbar-block-bg);
+  background: color-mix(in srgb, var(--bg-color) var(--project-glass), transparent);
   box-shadow: var(--project-toolbar-panel-highlight);
-  -webkit-backdrop-filter: var(--project-toolbar-panel-backdrop);
-  backdrop-filter: var(--project-toolbar-panel-backdrop);
+  -webkit-backdrop-filter: var(--project-glass-filter);
+  backdrop-filter: var(--project-glass-filter);
   transition:
     background var(--toolbar-motion-duration, 380ms)
       var(--toolbar-ease, var(--ease-out-strong)),
@@ -166,8 +157,8 @@
   padding: var(--toolbar-panel-p-block-open) var(--toolbar-panel-p-inline)
     var(--toolbar-panel-p-bottom-open);
   transition-delay: 0ms;
-  border-color: var(--project-toolbar-border-strong);
-  background: var(--project-toolbar-block-bg);
+  border-color: var(--project-line-lit);
+  background: color-mix(in srgb, var(--bg-color) var(--project-glass-open), transparent);
   box-shadow: var(--project-toolbar-panel-highlight-strong);
 }
 
@@ -229,12 +220,10 @@
   flex: 0 0 auto;
   width: var(--toolbar-expand-toggle);
   height: var(--toolbar-expand-toggle);
-  border: 1px solid var(--project-toolbar-border);
+  border: 1px solid var(--project-line);
   border-radius: var(--project-toolbar-toggle-radius);
   padding: 0;
-  background: var(--project-toolbar-block-bg);
-  -webkit-backdrop-filter: var(--project-toolbar-toggle-backdrop);
-  backdrop-filter: var(--project-toolbar-toggle-backdrop);
+  background: color-mix(in srgb, var(--bg-color) 40%, transparent);
   color: var(--project-toolbar-text);
   display: grid;
   place-items: center;
@@ -259,8 +248,8 @@
 }
 
 @mixin expand-toggle-lit {
-  background: var(--project-toolbar-block-bg-hover);
-  border-color: var(--project-toolbar-border-strong);
+  background: color-mix(in srgb, var(--bg-color) 80%, transparent);
+  border-color: var(--project-line-lit);
 }
 
 /* A tap leaves a phone "hovering" over what it hit, so the button would stay lit. */
@@ -537,18 +526,6 @@ button.toolbarAction {
   font-weight: 400;
 }
 
-@property --nav-pending-angle {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-
-@keyframes nav-pending-spin {
-  to {
-    --nav-pending-angle: 360deg;
-  }
-}
-
 .navButton {
   appearance: none;
   cursor: pointer;
@@ -587,13 +564,13 @@ button.toolbarAction {
   position: absolute;
   z-index: -2;
   inset: -1px;
-  border: 1px solid var(--project-toolbar-border);
+  border: 1px solid var(--project-line);
   border-radius: inherit;
   corner-shape: squircle;
-  background: var(--project-toolbar-block-bg);
+  background: color-mix(in srgb, var(--bg-color) var(--project-glass), transparent);
   box-shadow: var(--project-toolbar-panel-highlight);
-  -webkit-backdrop-filter: var(--project-toolbar-panel-backdrop);
-  backdrop-filter: var(--project-toolbar-panel-backdrop);
+  -webkit-backdrop-filter: var(--project-glass-filter);
+  backdrop-filter: var(--project-glass-filter);
   pointer-events: none;
   transition:
     background 220ms var(--ease-out),
@@ -609,8 +586,8 @@ button.toolbarAction {
   box-shadow: var(--project-toolbar-panel-shadow-strong);
 
   .navGlass {
-    background: var(--project-toolbar-block-bg-hover);
-    border-color: var(--project-toolbar-border-strong);
+    background: color-mix(in srgb, var(--bg-color) var(--project-glass-lit), transparent);
+    border-color: var(--project-line-lit);
     box-shadow: var(--project-toolbar-panel-highlight-strong);
   }
 }
@@ -638,60 +615,11 @@ button.toolbarAction {
   box-shadow: var(--project-toolbar-panel-shadow-strong);
 }
 
+/* `AsciiBorder` takes the place of the line. */
 .navButton[data-pending="true"] .navGlass {
-  background: var(--project-toolbar-block-bg-hover);
+  background: color-mix(in srgb, var(--bg-color) var(--project-glass-lit), transparent);
   border-color: transparent;
   box-shadow: var(--project-toolbar-panel-highlight-strong);
-}
-
-.navButton[data-pending="true"]::before,
-.navButton[data-pending="true"]::after {
-  content: "";
-  position: absolute;
-  pointer-events: none;
-  border-radius: inherit;
-  corner-shape: squircle;
-  animation: nav-pending-spin 1.05s linear infinite;
-}
-
-.navButton[data-pending="true"]::after {
-  z-index: -1;
-  inset: -0.45rem;
-  background: conic-gradient(
-    from var(--nav-pending-angle),
-    transparent 0deg,
-    transparent 250deg,
-    color-mix(in srgb, var(--signal-color) 0%, transparent) 290deg,
-    color-mix(in srgb, var(--signal-color) 72%, transparent) 338deg,
-    transparent 360deg
-  );
-  filter: blur(11px);
-  opacity: 0.8;
-}
-
-.navButton[data-pending="true"]::before {
-  z-index: 1;
-  box-sizing: border-box;
-  inset: 0;
-  padding: 1.5px;
-  background: conic-gradient(
-    from var(--nav-pending-angle),
-    color-mix(in srgb, var(--signal-color) 18%, transparent) 0deg,
-    transparent 70deg,
-    transparent 230deg,
-    color-mix(in srgb, var(--signal-color) 0%, transparent) 270deg,
-    var(--signal-color) 328deg,
-    #ff9a9a 348deg,
-    var(--signal-color) 360deg
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
 }
 
 .page[data-nav-pending="true"] {
@@ -700,6 +628,12 @@ button.toolbarAction {
 
 .page[data-nav-pending="true"] .toolbarShell {
   cursor: progress;
+}
+
+/* While the page as a whole is see-through, Safari draws no backdrop blur: a clear glass would show the
+   picture below it sharp, behind the label. */
+:global(html:is(.route-pending, .route-entering, .page-fading)) :is(.navGlass, .toolbarPanel) {
+  background: color-mix(in srgb, var(--bg-color) 94%, transparent);
 }
 
 .previousButton {
@@ -799,5 +733,88 @@ button.toolbarAction {
   .previousButton,
   .nextButton {
     font-size: 0.65rem;
+  }
+}
+
+/* A phone in the compact size: arrows, where there is no room for words. */
+.navArrow {
+  display: none;
+  font-size: 0.85rem;
+  letter-spacing: 0;
+}
+
+/*
+ * Compact: one low row at every width. A phone gets the room of a whole row back.
+ */
+:global(html[data-trysize="compact"]) {
+  .toolbarShell {
+    --toolbar-block-height: 2.75rem;
+    --toolbar-preview-height: 10.5rem;
+    --toolbar-panel-p-inline: 0.8rem;
+    --toolbar-panel-p-block-collapsed: 0.3rem;
+    --toolbar-panel-p-block-open: 0.8rem;
+    --toolbar-panel-p-bottom-open: 0.75rem;
+    --toolbar-expand-toggle: 1.75rem;
+    width: min(38rem, 100%);
+  }
+
+  .toolbarTrack {
+    grid-template-columns: 6rem minmax(0, 1fr) 6rem;
+    gap: 0.35rem;
+  }
+
+  .navButton {
+    padding: 0.3rem 0.7rem;
+  }
+
+  .toolbarActions {
+    padding-top: 0.6rem;
+  }
+
+  /* Still 44px for a finger. */
+  .expandToggle {
+    position: relative;
+    margin-right: -0.2rem;
+  }
+
+  .expandToggle::after {
+    content: "";
+    position: absolute;
+    inset: -0.5rem;
+  }
+
+  .expandGlyph {
+    width: 0.7rem;
+    height: 0.7rem;
+  }
+
+  @media (max-width: 48rem) {
+    .page {
+      --page-pad-bottom: clamp(5.5rem, 13vh, 7rem);
+    }
+
+    .toolbarShell {
+      width: calc(100% - 2 * var(--toolbar-track-gap));
+      height: var(--toolbar-preview-height);
+    }
+
+    .toolbarTrack {
+      grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
+      grid-template-areas: "prev panel next";
+      grid-template-rows: 100%;
+    }
+
+    .navButton {
+      justify-content: center;
+      padding: 0;
+    }
+
+    .navWord {
+      display: none;
+    }
+
+    .navArrow {
+      display: block;
+    }
   }
 }

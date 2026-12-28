@@ -6,7 +6,8 @@ import { isBodyScrollLocked, lockBodyScroll, onBodyScrollLock, unlockBodyScroll 
 import styles from "./Overlay.module.scss";
 
 const TOOLBAR_EXIT_ARM_MS = 40;
-const TOOLBAR_RETURN_FALLBACK_MS = 700;
+/** Later than `--slide-in-wait` and `--slide-in` together. */
+const TOOLBAR_RETURN_FALLBACK_MS = 1000;
 const TOOLBAR_SELECTOR = '[data-overlay-toolbar-slide="true"]';
 
 let toolbarExitTimer: number | null = null;

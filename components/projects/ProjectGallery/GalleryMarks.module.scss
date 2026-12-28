@@ -24,8 +24,8 @@
     visibility: hidden;
     pointer-events: none;
     transition:
-      transform 320ms var(--ease-move),
-      visibility 0s linear 320ms;
+      transform var(--slide-out-small) var(--slide-out-ease),
+      visibility 0s linear var(--slide-out-small);
   }
 }
 
@@ -33,7 +33,7 @@
   transform: translate3d(0, 0, 0);
   visibility: visible;
   transition:
-    transform 380ms var(--ease-out) 60ms,
+    transform var(--slide-in-small) var(--slide-in-ease) var(--slide-in-wait-small),
     visibility 0s;
 }
 

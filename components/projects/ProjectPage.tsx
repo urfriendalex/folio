@@ -13,9 +13,11 @@ import {
 import { usePathname, useRouter } from "next/navigation";
 import { RevealLines } from "@/components/motion/RevealLines/RevealLines";
 import { usePretextLines } from "@/components/motion/shared/usePretextLines";
+import { AsciiBorder } from "@/components/ui/AsciiBorder/AsciiBorder";
 import { Overlay } from "@/components/ui/Overlay/Overlay";
 import { ProjectFullInfoOverlay } from "@/components/projects/ProjectFullInfoOverlay";
 import { ProjectGallery } from "@/components/projects/ProjectGallery/ProjectGallery";
+import { ProjectLookPicker } from "@/components/projects/ProjectLookPicker";
 import type { ProjectEntry, ProjectSiblingLink } from "@/content/projects/types";
 import { warmRoutes } from "@/lib/routeWarmup";
 import { useClientMounted } from "@/lib/useClientMounted";
@@ -66,12 +68,15 @@ type ProjectPageProps = {
   nextProject: ProjectSiblingLink;
   previousProject: ProjectSiblingLink;
   project: ProjectEntry;
+  /** Preview deployments: offer the looks that are being tried. */
+  lookPicker?: boolean;
 };
 
 export function ProjectPage({
   nextProject,
   previousProject,
   project,
+  lookPicker = false,
 }: ProjectPageProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -214,6 +219,7 @@ export function ProjectPage({
   const [pendingDirection, setPendingDirection] =
     useState<ProjectNavDirection | null>(null);
   const [showNavPending, setShowNavPending] = useState(false);
+  const [loadingShown, setLoadingShown] = useState(false);
   const [visitUnderlineReady, setVisitUnderlineReady] = useState(false);
   const [overviewUnderlineReady, setOverviewUnderlineReady] = useState(false);
   const toolbarUnderlineTimersRef = useRef<number[]>([]);
@@ -381,6 +387,9 @@ export function ProjectPage({
         ? previousProject.title
         : null;
 
+  const isPending = (direction: ProjectNavDirection) =>
+    loadingShown || (showNavPending && pendingDirection === direction);
+
   return (
     <article
       className={`page-shell ${styles.page}`}
@@ -406,6 +415,7 @@ export function ProjectPage({
         <ProjectFullInfoOverlay project={project} contentVisible={overviewContentVisible} />
       </Overlay>
       <ProjectGallery project={project} />
+      {lookPicker && hasMounted ? <ProjectLookPicker loading={loadingShown} onLoadingChange={setLoadingShown} /> : null}
 
       <div
         className={styles.toolbarShell}
@@ -416,11 +426,7 @@ export function ProjectPage({
           <a
             href={`/projects/${previousProject.slug}`}
             aria-label={`Previous project: ${previousProject.title}`}
-            data-pending={
-              showNavPending && pendingDirection === "previous"
-                ? "true"
-                : undefined
-            }
+            data-pending={isPending("previous") ? "true" : undefined}
             className={`${styles.navButton} ${styles.previousButton}`}
             onClick={(event) => {
               if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
@@ -431,7 +437,9 @@ export function ProjectPage({
             }}
           >
             <span className={styles.navGlass} aria-hidden="true" />
-            Previous
+            {isPending("previous") ? <AsciiBorder /> : null}
+            <span className={styles.navWord}>Previous</span>
+            <span className={styles.navArrow} aria-hidden="true">←</span>
           </a>
 
           <div
@@ -541,9 +549,7 @@ export function ProjectPage({
           <a
             href={`/projects/${nextProject.slug}`}
             aria-label={`Next project: ${nextProject.title}`}
-            data-pending={
-              showNavPending && pendingDirection === "next" ? "true" : undefined
-            }
+            data-pending={isPending("next") ? "true" : undefined}
             className={`${styles.navButton} ${styles.nextButton}`}
             onClick={(event) => {
               if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
@@ -554,7 +560,9 @@ export function ProjectPage({
             }}
           >
             <span className={styles.navGlass} aria-hidden="true" />
-            Next
+            {isPending("next") ? <AsciiBorder /> : null}
+            <span className={styles.navWord}>Next</span>
+            <span className={styles.navArrow} aria-hidden="true">→</span>
           </a>
         </div>
       </div>

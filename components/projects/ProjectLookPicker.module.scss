@@ -1,0 +1,132 @@
+/* Preview deployments only, see the component. The looks it offers are at the end. */
+.picker {
+  position: fixed;
+  /* Over an opened gallery item (401, 402), under the overlays (500). */
+  z-index: 403;
+  top: calc(var(--header-height) + 0.25rem);
+  left: max(env(safe-area-inset-left), var(--content-padding-inline));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0.2rem;
+  border-radius: var(--radius-panel-sm);
+  background: color-mix(in srgb, var(--bg-color) 94%, transparent);
+  color: var(--fg-color);
+  font-family: var(--font-pixel-square-stack);
+  font-size: 0.58rem;
+  letter-spacing: var(--tracking-label-sm);
+  touch-action: manipulation;
+}
+
+.groups {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.group {
+  display: flex;
+  align-items: center;
+}
+
+.name {
+  width: 3.6rem;
+  padding-left: 0.5rem;
+  opacity: 0.55;
+}
+
+.option {
+  appearance: none;
+  min-height: 2rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: calc(var(--radius-panel-sm) - 0.2rem);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.option[aria-pressed="true"] {
+  background: var(--fg-color);
+  color: var(--bg-color);
+}
+
+.option:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+/* glass ------------------------------------------------------------------------------------- */
+:global(html[data-tryglass="was"]) {
+  --project-glass: 88%;
+  --project-glass-lit: 97%;
+  --project-glass-open: 88%;
+  --project-glass-spent: 62%;
+  --project-glass-filter: blur(16px);
+}
+
+:global(html[data-tryglass="clear"]) {
+  --project-glass: 52%;
+  --project-glass-lit: 80%;
+  --project-glass-open: 82%;
+  --project-glass-spent: 34%;
+  --project-glass-filter: blur(24px) saturate(200%);
+}
+
+/* At the same share, light type on a bright picture reads worse than dark type on a black one. */
+:global(html[data-tryglass="clear"][data-theme="dark"]) {
+  --project-glass: 60%;
+}
+
+/* border ------------------------------------------------------------------------------------ */
+:global(html[data-tryborder="was"]) {
+  --project-line: color-mix(in srgb, var(--fg-color) 11%, transparent);
+  --project-line-lit: color-mix(in srgb, var(--fg-color) 20%, transparent);
+  --project-control-line: color-mix(in srgb, var(--fg-color) 18%, transparent);
+  --project-control-line-lit: color-mix(in srgb, var(--fg-color) 55%, transparent);
+}
+
+:global(html[data-tryborder="none"]) {
+  --project-line: transparent;
+  --project-line-lit: transparent;
+  --project-control-line-lit: transparent;
+}
+
+/* motion ------------------------------------------------------------------------------------ */
+:global(html[data-trymotion="was"]) {
+  --slide-out-ease: var(--ease-move);
+  --slide-out: 460ms;
+  --slide-out-small: 320ms;
+  --slide-in-ease: var(--ease-reveal);
+  --slide-in: 620ms;
+  --slide-in-small: 460ms;
+  --slide-in-wait: 0ms;
+  --slide-in-wait-small: 140ms;
+  --slide-fade: 220ms;
+}
+
+:global(html[data-trymotion="drawer"]) {
+  --slide-out-ease: var(--ease-drawer);
+  --slide-out: 500ms;
+  --slide-out-small: 420ms;
+  --slide-in-ease: var(--ease-drawer);
+  --slide-in: 560ms;
+  --slide-in-small: 500ms;
+  --slide-in-wait: 20ms;
+  --slide-in-wait-small: 60ms;
+  --slide-fade: 240ms;
+}
+
+:global(html[data-trymotion="float"]) {
+  --slide-out-ease: cubic-bezier(0.65, 0, 0.35, 1);
+  --slide-out: 600ms;
+  --slide-out-small: 480ms;
+  --slide-in-ease: cubic-bezier(0.45, 0, 0.1, 1);
+  --slide-in: 760ms;
+  --slide-in-small: 660ms;
+  --slide-in-wait: 40ms;
+  --slide-in-wait-small: 140ms;
+  --slide-fade: 360ms;
+}
