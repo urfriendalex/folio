@@ -187,6 +187,9 @@ export function Overlay({
 }: OverlayProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const isActive = !keepMounted || active;
+  /* A persistent overlay lets go of the page as it starts to leave. That relayout holds a frame back, and once
+     the sheet is gone it would do so in the middle of the header and the toolbar sliding home. */
+  const holdsPage = isActive && !(keepMounted && contentVisible && !visible);
   const Backdrop = keepMounted ? "dialog" : "div";
   const portalRoot = useSyncExternalStore(
     () => () => undefined,
@@ -195,7 +198,7 @@ export function Overlay({
   );
 
   useLayoutEffect(() => {
-    if (!portalRoot || !isActive) {
+    if (!portalRoot || !holdsPage) {
       return;
     }
 
@@ -212,7 +215,7 @@ export function Overlay({
       slideToolbarIn();
       unlockBodyScroll();
     };
-  }, [isActive, portalRoot]);
+  }, [holdsPage, portalRoot]);
 
   useEffect(() => {
     if (!portalRoot || !isActive) return;

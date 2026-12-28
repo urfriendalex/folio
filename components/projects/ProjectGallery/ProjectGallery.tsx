@@ -82,7 +82,7 @@ function setToolbarAway(away: boolean) {
 const REST_VIEW: GalleryViewState = { focus: null, zoomed: false, zoomedFull: false };
 
 /** On `html` while something lies over the page. */
-const COVERED_CLASSES = ["is-overlay-open", "is-nav-open"];
+const COVERED_CLASSES = ["is-overlay-open", "is-overlay-blur-closing", "is-nav-open"];
 
 type GalleryMode = "pending" | "gl" | "dom";
 

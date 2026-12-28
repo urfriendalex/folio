@@ -118,12 +118,13 @@ export function ProjectPage({
     const html = document.documentElement;
     html.classList.remove("is-overlay-blur-pending");
     html.classList.add("is-overlay-blur-closing");
-    setOverviewContentVisible(false);
     setOverviewVisible(false);
     overviewCloseTimerRef.current = window.setTimeout(() => {
       overviewCloseTimerRef.current = null;
       overviewActiveRef.current = false;
       setOverviewActive(false);
+      /* Only now: the sheet fades as one. Sending every line away on its own as well cost Safari a frame. */
+      setOverviewContentVisible(false);
       html.classList.remove("is-overlay-blur-closing");
       overviewRestoreFrameRef.current = window.requestAnimationFrame(() => {
         overviewRestoreFrameRef.current = null;

@@ -46,6 +46,9 @@ export function unrubber(shown: number, size: number) {
   return Math.sign(shown) * ((d * size) / (RUBBER * (size - d)));
 }
 
+/** Going back by less than this is the finger rolling as it lifts, not a turn. */
+const TURN_PX = 10;
+
 /** Keeps the last tenth of a second of a gesture and reports how fast it was going when it ended. */
 export class VelocityTracker {
   private samples: { t: number; x: number; y: number }[] = [];
@@ -66,7 +69,21 @@ export class VelocityTracker {
     const first = this.samples[0];
     const last = this.samples[this.samples.length - 1];
     if (!first || !last || now - last.t > 70 || last.t - first.t < 8) return { x: 0, y: 0 };
-    const seconds = (last.t - first.t) / 1000;
-    return { x: (last.x - first.x) / seconds, y: (last.y - first.y) / seconds };
+    return { x: this.along("x"), y: this.along("y") };
+  }
+
+  /** Counts from the last turn: a finger on its way back must not read as still going the old way. */
+  private along(axis: "x" | "y") {
+    const last = this.samples[this.samples.length - 1];
+    let from = this.samples[0];
+    let low = from;
+    let high = from;
+    for (const sample of this.samples) {
+      if (sample[axis] <= low[axis]) low = sample;
+      if (sample[axis] >= high[axis]) high = sample;
+    }
+    const turn = low.t > high.t ? low : high;
+    if (Math.abs(last[axis] - turn[axis]) >= TURN_PX) from = turn;
+    return ((last[axis] - from[axis]) * 1000) / Math.max(8, last.t - from.t);
   }
 }

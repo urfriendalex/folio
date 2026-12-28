@@ -84,6 +84,8 @@ const EDGE_PX = 2;
 const NEAR_EDGE_RATIO = 0.12;
 /** Closer than this to the item it travels to, the column counts as arrived. */
 const CATCH_DISTANCE = 0.15;
+/** Speed a column keeps when let go beyond its item, as a distance in items; it drifts on by about a third of it. */
+const CARRY_PAST = 0.25;
 /** Closer than this to where it is going, an opening item or the column looks at rest. */
 const TRAVEL_REST = 0.02;
 /** A jump to a far item only shows this many items going by; all of them would be a flicker. */
@@ -548,13 +550,18 @@ export class GalleryStage {
     this.releasePage(target, speed, this.pageLength(speed < 0 ? 1 : -1));
   }
 
-  /** Leaves the finger at the finger's speed, but never fast enough to shoot past the item. */
+  /**
+   * Leaves the finger at the finger's speed, but never fast enough to shoot past the item. A finger that
+   * went past it already is slowed down over a few frames on the way back, not stopped dead.
+   */
   private releasePage(to: number, speed: number, length: number) {
     const target = clamp(to, 0, this.planes.length - 1);
     const omega = this.options.reducedMotion ? REDUCED_OMEGA : PAGE_OMEGA;
     const distance = target - this.page.x;
     const v = -speed / length;
-    this.page.v = Math.sign(v) === Math.sign(distance) ? Math.sign(v) * Math.min(Math.abs(v), omega * Math.abs(distance)) : 0;
+    const past = this.options.reducedMotion ? 0 : CARRY_PAST;
+    const reach = Math.sign(v) === Math.sign(distance) ? Math.abs(distance) : past;
+    this.page.v = Math.sign(v) * Math.min(Math.abs(v), omega * reach);
     if (target !== this.focusIndex) this.setFocus(target);
     this.pageTarget = target;
     this.pageOmega = omega;
