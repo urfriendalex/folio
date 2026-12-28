@@ -32,6 +32,8 @@ export type GalleryViewState = {
 type Rect = { cx: number; cy: number; w: number; h: number };
 
 const ZOOM_MIN = 1;
+/** Let go this close to its own size, a picture was not meant to be zoomed: it goes back to it. */
+const ZOOM_KEEP = 1.08;
 const ZOOM_MAX = 3;
 /** Load stills within this many viewports of the screen, release them beyond the second distance. */
 const LOAD_DISTANCE = 2;
@@ -764,9 +766,9 @@ export class GalleryStage {
       return;
     }
     const zoom = plane.zoom.x;
-    if (zoom < ZOOM_MIN + 0.03 || zoom > ZOOM_MAX) {
+    if (zoom < ZOOM_KEEP || zoom > ZOOM_MAX) {
       const fit = this.fitRect(plane);
-      this.settleView(plane, clamp(zoom < ZOOM_MIN + 0.03 ? ZOOM_MIN : zoom, ZOOM_MIN, ZOOM_MAX), fit.cx + this.grip.focalX, fit.cy + this.grip.focalY);
+      this.settleView(plane, clamp(zoom < ZOOM_KEEP ? ZOOM_MIN : zoom, ZOOM_MIN, ZOOM_MAX), fit.cx + this.grip.focalX, fit.cy + this.grip.focalY);
       return;
     }
     const speed = this.options.reducedMotion ? { x: 0, y: 0 } : this.speed.read(time);

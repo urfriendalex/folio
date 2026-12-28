@@ -26,6 +26,7 @@ import {
 } from "@/lib/gallery/flight";
 import { clamp } from "@/lib/gallery/physics";
 import type { GalleryItemStage, GalleryStage, GalleryViewState } from "@/lib/gallery/stage";
+import { SwipeReader } from "@/lib/gallery/swipeReader";
 import { PROJECT_MEDIA_MOBILE_QUERY, PROJECT_STILL_IMAGE_SIZES } from "@/lib/projectMedia";
 import { getLenis } from "@/lib/smoothScroll";
 import { ControlButton } from "./ControlButton";
@@ -42,9 +43,14 @@ const DRAG_SLOP_PX = 6;
 const DOUBLE_TAP_MS = 300;
 const DOUBLE_TAP_PX = 36;
 /** Trackpads and wheels: how much scrolling turns to the next item, and when a new swipe may start. */
-const WHEEL_STEP_PX = 48;
+const WHEEL_STEP_PX = 28;
+/* A soft swipe that ends short of that still counts from here on. */
+const WHEEL_SOFT_PX = 16;
 const WHEEL_IDLE_MS = 130;
-const WHEEL_LOCK_MS = 420;
+/* Before that much, a swipe has not shown whether it goes up and down or sideways. */
+const WHEEL_AXIS_PX = 4;
+/* A pan that has just run into the edge of a picture: too soon to have seen it and mean to go on. */
+const WHEEL_EDGE_MS = 420;
 const SCROLL_RESTORATION_WAIT_MS = 400;
 /** Space between an opened item and the words above it, or the controls below it. */
 const CONTROLS_GAP_PX = 20;
@@ -553,43 +559,60 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
 
   /*
    * Wheel while focused. Pinching on a trackpad zooms at the cursor. Scrolling pans a zoomed picture,
-   * or pulls the column along until it is clear that the next item is wanted. One swipe is one item:
-   * the momentum a trackpad keeps sending afterwards is ignored until it fades or a new swipe begins.
+   * or pulls the column along until it is clear that the next item is wanted. One swipe is one item, up,
+   * down or sideways: what a trackpad keeps sending afterwards is ignored until the next swipe begins.
    * A zoomed picture stops at its edge in the same way: only a new push from there moves on.
    */
   useEffect(() => {
     const root = focusRootRef.current;
     if (!focused || !root) return undefined;
-    let pulled = 0;
+    const reader = new SwipeReader();
+    /* Of the running swipe: how far it went before it moved on, and along which axis it is read. */
+    let pulled = { x: 0, y: 0 };
+    let axis: "x" | "y" | null = null;
     let active: "page" | "view" | null = null;
-    let lockedAt = -Infinity;
-    let lastTime = -Infinity;
-    let lastSize = 0;
-    let fading = 0;
+    /* It has moved on: the rest of it is momentum. */
+    let done = false;
     let idleTimer = 0;
     /* Of the running push over a zoomed picture: how far it went, and which edges it began at. */
     let push = { x: 0, y: 0, fromTop: false, fromBottom: false };
     let pannedAt = -Infinity;
 
-    /* A wheel never says it has stopped, so a pause stands in for lifting the finger. It lets go at rest
-       (`Infinity`: long after the last movement); whether to step is decided below. */
+    /* Lets go at rest (`Infinity`: long after the last movement); whether to step is decided below. */
     const letGo = () => {
       window.clearTimeout(idleTimer);
       const stage = stageRef.current;
       if (active === "page") stage?.endPageDrag(Infinity);
       if (active === "view") stage?.endView(performance.now());
       active = null;
-      pulled = 0;
+    };
+    const forget = () => {
+      pulled = { x: 0, y: 0 };
+      axis = null;
+    };
+    const step = (direction: 1 | -1) => {
+      letGo();
+      forget();
+      done = true;
+      stepFocus(direction);
+    };
+    /* A wheel never says it has stopped, so a pause stands in for lifting the finger. */
+    const rest = () => {
+      const travel = axis ? pulled[axis] : 0;
+      if (Math.abs(travel) >= WHEEL_SOFT_PX) step(travel > 0 ? 1 : -1);
+      letGo();
+      forget();
+    };
+    const restSoon = () => {
+      window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(rest, WHEEL_IDLE_MS);
     };
     const hold = (kind: "page" | "view", stage: GalleryStage) => {
-      if (active !== kind) {
-        letGo();
-        active = kind;
-        if (kind === "page") stage.beginPageDrag();
-        else stage.beginView();
-      }
-      window.clearTimeout(idleTimer);
-      idleTimer = window.setTimeout(letGo, WHEEL_IDLE_MS);
+      if (active === kind) return;
+      letGo();
+      active = kind;
+      if (kind === "page") stage.beginPageDrag();
+      else stage.beginView();
     };
 
     const onWheel = (event: WheelEvent) => {
@@ -605,8 +628,11 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
         const factor = Math.exp(-clamp(dy, -60, 60) * 0.01);
         cueZooming(factor);
         /* A trackpad sends many small steps, already smooth; a mouse wheel sends big ones that need easing. */
+        reader.reset();
+        forget();
         if (Math.abs(dy) < 40) {
           hold("view", stage);
+          restSoon();
           stage.moveView(factor, event.clientX, event.clientY, event.clientX, event.clientY, now);
         } else {
           letGo();
@@ -615,42 +641,46 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
         return;
       }
 
-      /* After a step: momentum only fades, so wait for a pause, a clear new push, or a wheel's even notches. */
-      const size = Math.abs(dy);
-      const fresh = now - lastTime > WHEEL_IDLE_MS;
-      const pushed = size > fading * 1.8 + 6 || (size >= 90 && size === lastSize);
-      const locked = lockedAt > -Infinity && !fresh && !(pushed && now - lockedAt > WHEEL_LOCK_MS);
-      const again = fresh || (pushed && now - pannedAt > WHEEL_LOCK_MS);
-      lastTime = now;
-      lastSize = size;
-      fading = Math.max(size, fading * 0.85);
+      const begins = reader.read(dx, dy, event.timeStamp);
+      if (begins) done = false;
+      /* Fingers that spread a little on their way into a swipe: settle that first, it is no zoom. */
+      if (active === "view") letGo();
 
       if (stage.zoomed) {
         const direction = dy > 0 ? 1 : -1;
-        if (again) push = { x: 0, y: 0, fromTop: stage.atEdge(-1), fromBottom: stage.atEdge(1) };
+        if (begins) {
+          const settled = now - pannedAt > WHEEL_EDGE_MS;
+          push = { x: 0, y: 0, fromTop: settled && stage.atEdge(-1), fromBottom: settled && stage.atEdge(1) };
+        }
         push.x += dx;
         push.y += dy;
         const onwards =
           (direction > 0 ? push.fromBottom : push.fromTop) && stage.atEdge(direction) && Math.abs(push.y) > Math.abs(push.x);
         if (!onwards) {
           letGo();
-          if (stage.panBy(-dx, -dy, size >= 90)) pannedAt = now;
+          forget();
+          if (stage.panBy(-dx, -dy, Math.abs(dy) >= 90)) pannedAt = now;
           return;
         }
       }
-      if (locked) return;
-      lockedAt = -Infinity;
+      if (done) return;
 
-      hold("page", stage);
-      pulled += dy;
-      if (Math.abs(pulled) >= WHEEL_STEP_PX) {
-        const direction = pulled > 0 ? 1 : -1;
-        letGo();
-        stepFocus(direction);
-        lockedAt = now;
+      pulled.x += dx;
+      pulled.y += dy;
+      if (!axis && Math.max(Math.abs(pulled.x), Math.abs(pulled.y)) > WHEEL_AXIS_PX) {
+        axis = Math.abs(pulled.x) > Math.abs(pulled.y) ? "x" : "y";
+      }
+      const travel = axis ? pulled[axis] : 0;
+      if (Math.abs(travel) >= WHEEL_STEP_PX) {
+        step(travel > 0 ? 1 : -1);
         return;
       }
-      stage.dragPage(-dy, now);
+      /* Still on its way from the swipe before: let it run, and only turn it to the next item. */
+      if (active === "page" || !stage.moving) {
+        hold("page", stage);
+        if (axis) stage.dragPage(-(axis === "x" ? dx : dy), now);
+      }
+      restSoon();
     };
 
     /* Safari on a Mac reports trackpad pinches as its own gesture events instead of ctrl + wheel. */
