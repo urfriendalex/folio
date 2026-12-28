@@ -164,9 +164,10 @@
   --glyph-push: none;
   appearance: none;
   position: relative;
-  min-width: 2.5rem;
-  min-height: 2.5rem;
-  padding: 0 0.55rem;
+  /* All of them alike, and as tall as the project bar they stand in for. */
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
   border: 0;
   /* Chromium isolates descendants under a non-round corner shape. */
   corner-shape: round;
@@ -420,30 +421,6 @@
 
   .controls {
     --controls-exit: 6.5rem;
-  }
-
-  /* Thumbs get full-size buttons. */
-  .controlButton {
-    min-width: 2.75rem;
-    min-height: 2.75rem;
-  }
-}
-
-/* Smaller, like the project bar. A finger still gets 44px: the space around each button counts. */
-:global(html:is([data-trysize="compact"], [data-trysize="words"], [data-trysize="joined"], [data-trysize="slim"])) {
-  .controls,
-  .controlGroup {
-    gap: 0.5rem;
-  }
-
-  .controlButton {
-    min-width: 2.25rem;
-    min-height: 2.25rem;
-    padding: 0 0.45rem;
-  }
-
-  .controlButton::after {
-    inset: -0.25rem;
   }
 }
 

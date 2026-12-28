@@ -9,13 +9,12 @@ const STORAGE_KEY = "project-look-1";
 const GROUPS = {
   glass: { options: ["was", "frost", "clear"], default: "frost" },
   border: { options: ["was", "soft", "none"], default: "soft" },
-  size: { options: ["regular", "slim", "words", "joined", "compact"], default: "regular" },
   motion: {
     options: ["was", "drawer", "glide", "float", "snap", "spring", "cascade", "split"],
     default: "glide",
   },
   cursor: { options: ["was", "smoke"], default: "was" },
-  loading: { options: ["run", "type", "ants", "meet", "static", "fill"], default: "run" },
+  loading: { options: ["was", "trace", "line", "fill", "shade", "word", "dot"], default: "was" },
 } as const;
 
 type Group = keyof typeof GROUPS;

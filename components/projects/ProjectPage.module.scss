@@ -33,22 +33,23 @@
 
 .toolbarShell {
   --toolbar-sticky-inset: clamp(1.3rem, 3vw, 1.85rem);
-  --toolbar-block-height: clamp(3.35rem, 5.8vw, 3.95rem);
-  --toolbar-preview-height: clamp(10.75rem, 15.25vw, 12.75rem);
+  --toolbar-track-gap: 0.35rem;
+  --toolbar-block-height: 2.75rem;
+  --toolbar-preview-height: 10.5rem;
   --toolbar-motion-expand: 400ms;
   --toolbar-motion-collapse: 280ms;
   /* No wait for per-char reverse — shell + grid collapse immediately with body fade */
   --toolbar-collapse-delay: 0ms;
   --toolbar-expand-ease: var(--ease-out);
   --toolbar-collapse-ease: var(--ease-move);
-  --toolbar-panel-p-inline: clamp(1rem, 1.9vw, 1.38rem);
-  --toolbar-panel-p-block-collapsed: 0.55rem;
-  --toolbar-panel-p-block-open: clamp(1.08rem, 2.05vw, 1.28rem);
-  --toolbar-panel-p-bottom-open: clamp(1.02rem, 1.95vw, 1.2rem);
-  --toolbar-expand-toggle: clamp(2rem, 4.2vw, 2.28rem);
+  --toolbar-panel-p-inline: 0.8rem;
+  --toolbar-panel-p-block-collapsed: 0.3rem;
+  --toolbar-panel-p-block-open: 0.8rem;
+  --toolbar-panel-p-bottom-open: 0.75rem;
+  --toolbar-expand-toggle: 1.75rem;
   position: sticky;
   bottom: calc(env(safe-area-inset-bottom, 0px) + var(--toolbar-sticky-inset));
-  width: min(58rem, 100%);
+  width: min(38rem, 100%);
   margin-inline: auto;
   height: var(--toolbar-preview-height);
   z-index: 450;
@@ -68,13 +69,15 @@
   }
 }
 
+/* One low row at every width, with the same room for Previous as for Next. */
 .toolbarTrack {
+  --toolbar-nav-width: 6rem;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: var(--toolbar-nav-width) minmax(0, 1fr) var(--toolbar-nav-width);
   grid-template-areas: "prev panel next";
   height: 100%;
   align-items: end;
-  gap: 0.55rem;
+  gap: var(--toolbar-track-gap);
 }
 
 .toolbarCore {
@@ -217,7 +220,9 @@
 
 .expandToggle {
   appearance: none;
+  position: relative;
   flex: 0 0 auto;
+  margin-right: -0.2rem;
   width: var(--toolbar-expand-toggle);
   height: var(--toolbar-expand-toggle);
   border: 1px solid var(--project-line);
@@ -233,6 +238,13 @@
     border-color var(--toolbar-motion-duration, 380ms)
       var(--toolbar-ease, var(--ease-out-strong)),
     transform 180ms var(--ease-out-strong);
+}
+
+/* 44px for a finger. */
+.expandToggle::after {
+  content: "";
+  position: absolute;
+  inset: -0.5rem;
 }
 
 .expandToggle:active {
@@ -265,8 +277,8 @@
 
 .expandGlyph {
   position: relative;
-  width: 0.82rem;
-  height: 0.82rem;
+  width: 0.7rem;
+  height: 0.7rem;
 }
 
 .expandGlyph::before,
@@ -457,7 +469,7 @@
   min-height: 0;
   flex: 0 0 auto;
   margin-top: auto;
-  padding-top: 0.95rem;
+  padding-top: 0.6rem;
   padding-bottom: 0;
   gap: 0.65rem 1rem;
   overflow: visible;
@@ -537,7 +549,7 @@ button.toolbarAction {
   height: var(--toolbar-block-height);
   min-height: var(--toolbar-block-height);
   align-self: end;
-  padding: 0.55rem 0.72rem;
+  padding: 0;
   border: 1px solid transparent;
   /* Chromium isolates descendants under a non-round corner shape. */
   corner-shape: round;
@@ -546,7 +558,7 @@ button.toolbarAction {
   box-shadow: var(--project-toolbar-panel-shadow);
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: center;
   pointer-events: auto;
   color: var(--project-toolbar-text);
   font-family: var(--font-body-stack);
@@ -615,11 +627,89 @@ button.toolbarAction {
   box-shadow: var(--project-toolbar-panel-shadow-strong);
 }
 
-/* `AsciiBorder` takes the place of the line. */
+/* A red light running round the border takes the place of the line. */
 .navButton[data-pending="true"] .navGlass {
   background: color-mix(in srgb, var(--bg-color) var(--project-glass-lit), transparent);
   border-color: transparent;
   box-shadow: var(--project-toolbar-panel-highlight-strong);
+}
+
+@property --nav-pending-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes nav-pending-spin {
+  to {
+    --nav-pending-angle: 360deg;
+  }
+}
+
+/* The same box and corners as the glass. */
+.navWait {
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  corner-shape: squircle;
+  pointer-events: none;
+}
+
+.navWait::before,
+.navWait::after {
+  content: "";
+  position: absolute;
+  border-radius: inherit;
+  corner-shape: squircle;
+  animation: nav-pending-spin 1.05s linear infinite;
+}
+
+.navWait::after {
+  z-index: -1;
+  inset: -0.45rem;
+  background: conic-gradient(
+    from var(--nav-pending-angle),
+    transparent 0deg,
+    transparent 250deg,
+    color-mix(in srgb, var(--signal-color) 0%, transparent) 290deg,
+    color-mix(in srgb, var(--signal-color) 72%, transparent) 338deg,
+    transparent 360deg
+  );
+  filter: blur(11px);
+  opacity: 0.8;
+}
+
+.navWait::before {
+  z-index: 1;
+  box-sizing: border-box;
+  inset: 0;
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--nav-pending-angle),
+    color-mix(in srgb, var(--signal-color) 18%, transparent) 0deg,
+    transparent 70deg,
+    transparent 230deg,
+    color-mix(in srgb, var(--signal-color) 0%, transparent) 270deg,
+    var(--signal-color) 328deg,
+    #ff9a9a 348deg,
+    var(--signal-color) 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .navWait::before,
+  .navWait::after {
+    --nav-pending-angle: 210deg;
+    animation: none;
+  }
 }
 
 .page[data-nav-pending="true"] {
@@ -654,54 +744,27 @@ button.toolbarAction {
 
 @media (max-width: 48rem) {
   .page {
-    --page-pad-bottom: clamp(7rem, 17vh, 9rem);
+    --page-pad-bottom: clamp(5.5rem, 13vh, 7rem);
     padding-bottom: var(--page-pad-bottom);
   }
 
   .toolbarShell {
-    --toolbar-track-gap: 0.4rem;
-    width: calc(100% - 2 * var(--toolbar-track-gap));
-    height: calc(
-      var(--toolbar-preview-height) + var(--toolbar-block-height) +
-        var(--toolbar-track-gap)
-    );
     --toolbar-sticky-inset: clamp(1.2rem, 3.1vw, 1.55rem);
-    --toolbar-panel-p-inline: clamp(0.82rem, 3.4vw, 1.05rem);
-    --toolbar-panel-p-block-collapsed: 0.58rem;
-    --toolbar-panel-p-block-open: clamp(0.88rem, 2.6vw, 1rem);
-    --toolbar-panel-p-bottom-open: clamp(0.8rem, 2.4vw, 0.95rem);
-    --toolbar-expand-toggle: clamp(2.05rem, 5vw, 2.35rem);
+    --toolbar-panel-p-inline: 0.7rem;
+    width: calc(100% - 0.9rem);
   }
 
   .toolbarTrack {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-areas:
-      "panel panel"
-      "prev next";
-    /* Fixed rows: panel row reserves preview height so the core grows upward (align-self: end), not down over the nav */
-    grid-template-rows: var(--toolbar-preview-height) var(
-        --toolbar-block-height
-      );
-    align-items: stretch;
-    gap: var(--toolbar-track-gap);
+    --toolbar-nav-width: 4.6rem;
   }
 
-  .toolbarPanel {
-    padding: var(--toolbar-panel-p-block-collapsed)
-      var(--toolbar-panel-p-inline) var(--toolbar-panel-p-block-collapsed);
-  }
-
-  .toolbarCore {
-    width: 100%;
-  }
-
-  .toolbarCore[data-expanded="true"] .toolbarPanel {
-    padding: var(--toolbar-panel-p-block-open) var(--toolbar-panel-p-inline)
-      var(--toolbar-panel-p-bottom-open);
+  .previousButton,
+  .nextButton {
+    font-size: 0.6rem;
   }
 
   .toolbarCopy h1 {
-    font-size: 0.8rem;
+    font-size: 0.76rem;
   }
 
   .toolbarDescription {
@@ -719,265 +782,23 @@ button.toolbarAction {
   }
 }
 
-@media (max-width: 30rem) {
+/* The longest titles still fit on the narrowest phones. */
+@media (max-width: 22.5rem) {
   .toolbarShell {
-    --toolbar-track-gap: 0.45rem;
+    --toolbar-track-gap: 0.25rem;
+    --toolbar-panel-p-inline: 0.45rem;
   }
 
-  .navButton {
-    width: 100%;
-    padding-inline: 0.68rem;
-    font-size: 0.72rem;
+  .toolbarTrack {
+    --toolbar-nav-width: 3.7rem;
   }
 
   .previousButton,
   .nextButton {
-    font-size: 0.65rem;
-  }
-}
-
-/* A phone in the compact size: arrows, where there is no room for words. */
-.navArrow {
-  display: none;
-  font-size: 0.85rem;
-  letter-spacing: 0;
-}
-
-/*
- * One low row at every width: a phone gets the room of a whole row back. In `words` and `joined` the buttons
- * keep their names there, in `compact` they make do with arrows.
- */
-:global(html:is([data-trysize="compact"], [data-trysize="words"], [data-trysize="joined"])) {
-  .toolbarShell {
-    --toolbar-block-height: 2.75rem;
-    --toolbar-preview-height: 10.5rem;
-    --toolbar-panel-p-inline: 0.8rem;
-    --toolbar-panel-p-block-collapsed: 0.3rem;
-    --toolbar-panel-p-block-open: 0.8rem;
-    --toolbar-panel-p-bottom-open: 0.75rem;
-    --toolbar-expand-toggle: 1.75rem;
-    width: min(38rem, 100%);
+    font-size: 0.54rem;
   }
 
-  .toolbarTrack {
-    grid-template-columns: 6rem minmax(0, 1fr) 6rem;
-    gap: 0.35rem;
-  }
-
-  .navButton {
-    padding: 0.3rem 0.7rem;
-  }
-
-  .toolbarActions {
-    padding-top: 0.6rem;
-  }
-
-  /* Still 44px for a finger. */
-  .expandToggle {
-    position: relative;
-    margin-right: -0.2rem;
-  }
-
-  .expandToggle::after {
-    content: "";
-    position: absolute;
-    inset: -0.5rem;
-  }
-
-  .expandGlyph {
-    width: 0.7rem;
-    height: 0.7rem;
-  }
-
-  @media (max-width: 48rem) {
-    .page {
-      --page-pad-bottom: clamp(5.5rem, 13vh, 7rem);
-    }
-
-    .toolbarShell {
-      width: calc(100% - 2 * var(--toolbar-track-gap));
-      height: var(--toolbar-preview-height);
-    }
-
-    .toolbarTrack {
-      grid-template-areas: "prev panel next";
-      grid-template-rows: 100%;
-    }
-
-    .navButton {
-      justify-content: center;
-      padding: 0;
-    }
-  }
-}
-
-@media (max-width: 48rem) {
-  :global(html[data-trysize="compact"]) {
-    .toolbarTrack {
-      grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
-    }
-
-    .navWord {
-      display: none;
-    }
-
-    .navArrow {
-      display: block;
-    }
-  }
-
-  :global(html:is([data-trysize="words"], [data-trysize="joined"])) {
-    .toolbarShell {
-      --toolbar-panel-p-inline: 0.7rem;
-    }
-
-    .toolbarTrack {
-      grid-template-columns: auto minmax(0, 1fr) auto;
-    }
-
-    .previousButton,
-    .nextButton {
-      min-width: 2.75rem;
-      padding-inline: 0.6rem;
-      font-size: 0.6rem;
-    }
-
-    .toolbarCopy h1 {
-      font-size: 0.76rem;
-    }
-  }
-}
-
-/* The longest titles still fit on the narrowest phones. */
-@media (max-width: 22.5rem) {
-  :global(html:is([data-trysize="words"], [data-trysize="joined"])) {
-    .toolbarShell {
-      --toolbar-panel-p-inline: 0.5rem;
-    }
-
-    .toolbarTrack {
-      gap: 0.25rem;
-    }
-
-    .previousButton,
-    .nextButton {
-      padding-inline: 0.35rem;
-      font-size: 0.56rem;
-    }
-
-    .toolbarCopy h1 {
-      font-size: 0.68rem;
-    }
-  }
-
-  :global(html[data-trysize="joined"]) .toolbarTrack {
-    gap: 0;
-  }
-}
-
-/* One piece of glass in three parts: a line between them, corners only at the ends. */
-:global(html[data-trysize="joined"]) {
-  .toolbarTrack {
-    gap: 0;
-  }
-
-  .previousButton {
-    border-start-end-radius: 0;
-    border-end-end-radius: 0;
-  }
-
-  .nextButton {
-    border-start-start-radius: 0;
-    border-end-start-radius: 0;
-  }
-
-  .previousButton .navGlass {
-    border-inline-end: 0;
-  }
-
-  .nextButton .navGlass {
-    border-inline-start: 0;
-  }
-
-  /* Its middle grows out of the top. */
-  .toolbarPanel,
-  .toolbarCore::before {
-    border-radius: 0;
-    transition-property: background, border-color, box-shadow, padding, border-radius;
-  }
-
-  .toolbarCore[data-expanded="true"] .toolbarPanel,
-  .toolbarCore[data-expanded="true"]::before {
-    border-start-start-radius: var(--project-toolbar-panel-radius);
-    border-start-end-radius: var(--project-toolbar-panel-radius);
-  }
-
-  /* Shrinking would tear it off the rest. */
-  .navButton:active {
-    transform: none;
-
-    .navGlass {
-      background: color-mix(in srgb, var(--bg-color) var(--project-glass-lit), transparent);
-    }
-  }
-}
-
-/* The usual layout, two rows on a phone, only lower. */
-:global(html[data-trysize="slim"]) {
-  .toolbarShell {
-    --toolbar-block-height: 2.35rem;
-    --toolbar-preview-height: 10.25rem;
-    --toolbar-panel-p-inline: 0.8rem;
-    --toolbar-panel-p-block-collapsed: 0.2rem;
-    --toolbar-panel-p-block-open: 0.75rem;
-    --toolbar-panel-p-bottom-open: 0.7rem;
-    --toolbar-expand-toggle: 1.6rem;
-    width: min(46rem, 100%);
-  }
-
-  .toolbarTrack {
-    gap: 0.35rem;
-  }
-
-  .navButton {
-    padding: 0.25rem 0.8rem;
-  }
-
-  .toolbarActions {
-    padding-top: 0.6rem;
-  }
-
-  /* 44px for a finger, up and down. */
-  .navButton::after {
-    content: "";
-    position: absolute;
-    inset: -0.2rem 0;
-  }
-
-  .expandToggle {
-    position: relative;
-    margin-right: -0.3rem;
-  }
-
-  .expandToggle::after {
-    content: "";
-    position: absolute;
-    inset: -0.6rem;
-  }
-
-  .expandGlyph {
-    width: 0.68rem;
-    height: 0.68rem;
-  }
-
-  @media (max-width: 48rem) {
-    .page {
-      --page-pad-bottom: clamp(6.25rem, 15vh, 8rem);
-    }
-
-    .toolbarShell {
-      --toolbar-track-gap: 0.35rem;
-      width: calc(100% - 2 * var(--toolbar-track-gap));
-    }
+  .toolbarCopy h1 {
+    font-size: 0.66rem;
   }
 }

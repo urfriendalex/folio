@@ -1,7 +1,7 @@
 import { Mesh, Plane, Program, Renderer, Texture, Transform } from "ogl";
 import type { ProjectMediaAsset, ProjectMediaSlot } from "@/content/projects/types";
 import { getGalleryCanvas } from "./canvasRegistry";
-import { curlAt, curlStrength } from "./curl";
+import { curlAt, curlStrength, flatReach } from "./curl";
 import { galleryAsset, galleryStillSrc, optimizedImageUrl, previewImageUrl } from "./media";
 import { discardPicture, loadImage, loadPicture, type Picture } from "./pictures";
 import { clamp, rubber, snapSpring, spring, stepSpring, unrubber, VelocityTracker, type Spring } from "./physics";
@@ -264,6 +264,8 @@ export class GalleryStage {
   private pendingPreviews: GalleryPlane[] = [];
   private canvasHeight = 1;
   private overscan = 0;
+  /** How far from the middle of the screen the column stays flat, see `curl.ts`. */
+  private flat = 1;
   /** Where the canvas starts in the viewport: 0 when fixed, minus the overscan when it scrolls along. */
   private canvasTop = 0;
   private chained = false;
@@ -301,7 +303,7 @@ export class GalleryStage {
     this.gl = this.renderer.gl;
     this.gl.clearColor(0, 0, 0, 0);
 
-    this.geometry = new Plane(this.gl, { width: 1, height: 1, widthSegments: 1, heightSegments: 32 });
+    this.geometry = new Plane(this.gl, { width: 1, height: 1, widthSegments: 1, heightSegments: 48 });
     this.blank = new Texture(this.gl, {
       image: new Uint8Array([0, 0, 0, 0]),
       width: 1,
@@ -325,6 +327,7 @@ export class GalleryStage {
         uCanvas: { value: [1, 0] },
         uRect: { value: [0, 0, 1, 1] },
         uBend: { value: 0 },
+        uFlat: { value: 1 },
         uNarrowOnly: { value: 0 },
         uPlane: { value: [1, 1] },
         uDpr: { value: 1 },
@@ -370,6 +373,7 @@ export class GalleryStage {
       this.loadTone(plane);
       return plane;
     });
+    this.measureFlat();
     this.placeCanvas();
     this.canvas.style.visibility = "visible";
     this.emit();
@@ -1066,6 +1070,7 @@ export class GalleryStage {
     uniforms.uCanvas.value = [this.canvasHeight, this.canvasTop];
     uniforms.uRect.value = [plane.rect.cx, plane.rect.cy, plane.rect.w, plane.rect.h];
     uniforms.uBend.value = plane.bend;
+    uniforms.uFlat.value = this.flat;
     uniforms.uNarrowOnly.value = this.overscan ? 1 : 0;
     uniforms.uPlane.value = [plane.rect.w, plane.rect.h];
     uniforms.uDpr.value = this.renderer.dpr;
@@ -1111,12 +1116,12 @@ export class GalleryStage {
   private project(x: number, y: number, bend: number) {
     const halfW = this.width / 2;
     const halfH = this.height / 2;
-    const bent = curlAt((halfH - y) / halfH, bend, this.overscan > 0);
+    const bent = curlAt((halfH - y) / halfH, bend, this.flat, this.overscan > 0);
     return { x: halfW + (x - halfW) * bent.scale, y: halfH - bent.y * halfH, scale: bent.scale };
   }
 
   private get bend() {
-    return this.options.reducedMotion ? 0 : curlStrength(this.options.mobile);
+    return this.options.reducedMotion ? 0 : curlStrength(this.options.mobile, this.flat);
   }
 
   private get openTarget() {
@@ -1544,8 +1549,17 @@ export class GalleryStage {
   private handleResize = () => {
     if (!this.planes.length) return;
     this.resize();
+    this.measureFlat();
     this.invalidate();
   };
+
+  /** From where the first picture is with the page at its top, wherever the page is now. */
+  private measureFlat() {
+    const first = this.planes[0]?.el.getBoundingClientRect();
+    if (!first) return;
+    const page = document.body.getBoundingClientRect().top;
+    this.flat = flatReach(first.top - page, first.bottom - page, this.height);
+  }
 
   /**
    * Covers the viewport (scrollbar excluded); OGL writes the CSS size inline. On touch screens the

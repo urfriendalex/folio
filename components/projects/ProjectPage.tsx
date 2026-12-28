@@ -13,7 +13,6 @@ import {
 import { usePathname, useRouter } from "next/navigation";
 import { RevealLines } from "@/components/motion/RevealLines/RevealLines";
 import { usePretextLines } from "@/components/motion/shared/usePretextLines";
-import { AsciiBorder } from "@/components/ui/AsciiBorder/AsciiBorder";
 import { Overlay } from "@/components/ui/Overlay/Overlay";
 import { ProjectFullInfoOverlay } from "@/components/projects/ProjectFullInfoOverlay";
 import { ProjectGallery } from "@/components/projects/ProjectGallery/ProjectGallery";
@@ -437,9 +436,8 @@ export function ProjectPage({
             }}
           >
             <span className={styles.navGlass} aria-hidden="true" />
-            {isPending("previous") ? <AsciiBorder /> : null}
-            <span className={styles.navWord}>Previous</span>
-            <span className={styles.navArrow} aria-hidden="true">←</span>
+            {isPending("previous") ? <span className={styles.navWait} data-nav-wait aria-hidden="true" /> : null}
+            <span data-nav-word>Previous</span>
           </a>
 
           <div
@@ -560,9 +558,8 @@ export function ProjectPage({
             }}
           >
             <span className={styles.navGlass} aria-hidden="true" />
-            {isPending("next") ? <AsciiBorder /> : null}
-            <span className={styles.navWord}>Next</span>
-            <span className={styles.navArrow} aria-hidden="true">→</span>
+            {isPending("next") ? <span className={styles.navWait} data-nav-wait aria-hidden="true" /> : null}
+            <span data-nav-word>Next</span>
           </a>
         </div>
       </div>

@@ -1,6 +1,6 @@
 /**
  * One program draws every gallery plane. Planes are laid out in CSS pixels (y down, from the top of
- * the viewport), then curled away towards the top and bottom of the screen (`curl.ts` has the same maths).
+ * the viewport), then curled away at the top and bottom of the screen (`curl.ts` has the same maths).
  * The canvas can be taller than the viewport (touch screens draw past both edges), so the bend is worked
  * out in viewport pixels and only then placed on the canvas. GLSL ES 1.0 so the same source runs on a WebGL 1 fallback context.
  */
@@ -13,6 +13,8 @@ uniform vec2 uViewport;
 uniform vec2 uCanvas;
 uniform vec4 uRect;
 uniform float uBend;
+/* How far from the middle the curl starts. */
+uniform float uFlat;
 /* 1 where the curl only narrows, 0 where it also draws in towards the middle. */
 uniform float uNarrowOnly;
 
@@ -20,8 +22,8 @@ varying vec2 vUv;
 
 /* How wide things are at a height (0 = middle, 1 = top edge), and how much closer to the middle. */
 float curl(float ny) {
-  float c = min(abs(ny), 1.8);
-  return 2.5 / (2.5 + uBend * c * c);
+  float past = max(0.0, abs(ny) - uFlat);
+  return 1.0 / (1.0 + uBend * past * past / (past + (1.0 - uFlat) * 0.5));
 }
 
 void main() {

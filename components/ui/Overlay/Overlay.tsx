@@ -94,8 +94,9 @@ function pinToolbar() {
     toolbar.style.setProperty("--overlay-toolbar-rest-y", `${restOffset}px`);
     const distanceAbove = Math.max(16, originalRect.bottom + 32);
     const distanceBelow = Math.max(16, window.innerHeight - originalRect.top + 32);
+    // It came from below and leaves that way, unless the page has carried it well up the screen.
     const exitOffset = detached
-      ? (distanceAbove < distanceBelow ? -distanceAbove : distanceBelow)
+      ? (distanceAbove * 1.5 < distanceBelow ? -distanceAbove : distanceBelow)
       : window.innerHeight - originalRect.top + 32;
     toolbar.style.setProperty("--overlay-toolbar-exit-y", `${exitOffset}px`);
     // Establish the matching fixed pose before enabling interruptible transitions.
