@@ -13,7 +13,6 @@ import {
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import gsap from "gsap";
-import { EASE } from "@/lib/motion";
 import { useClientMounted } from "@/lib/useClientMounted";
 import styles from "./ExploreCue.module.scss";
 
@@ -21,8 +20,6 @@ const FOLLOW_DURATION = 0.18;
 const FOLLOW_EASE = "power3.out";
 const EXIT_MS = 420;
 const HANDOFF_MS = 80;
-/** Pressed and moved this far, it was a drag: no ring. */
-const CLICK_MAX_MOVE_PX = 8;
 
 /** The words, in the order they roll in: one further down this list comes from below, one further up from above. */
 const LABELS = ["prev", "zoom", "next", "drag", "explore"] as const;
@@ -79,25 +76,6 @@ function overlayBlocksCue() {
   );
 }
 
-/** A thin outline answers a click: it leaves the square to zoom in, and closes in on it to zoom out. */
-function playRing(ring: HTMLElement | null, inwards: boolean) {
-  if (!ring) return;
-  ring.getAnimations().forEach((animation) => animation.cancel());
-  ring.animate(
-    inwards
-      ? [
-          { transform: "scale(1.6)", opacity: 0 },
-          { transform: "scale(1.15)", opacity: 0.7, offset: 0.45 },
-          { transform: "scale(0.9)", opacity: 0 },
-        ]
-      : [
-          { transform: "scale(0.85)", opacity: 0.8 },
-          { transform: "scale(1.6)", opacity: 0 },
-        ],
-    { duration: inwards ? 420 : 520, easing: EASE.outSoft },
-  );
-}
-
 type ExploreCueProviderProps = {
   children: ReactNode;
 };
@@ -105,7 +83,6 @@ type ExploreCueProviderProps = {
 export function ExploreCueProvider({ children }: ExploreCueProviderProps) {
   const frostRef = useRef<HTMLSpanElement | null>(null);
   const blendRef = useRef<HTMLSpanElement | null>(null);
-  const ringRef = useRef<HTMLSpanElement | null>(null);
   const hostRef = useRef<HTMLElement | null>(null);
   const posRef = useRef({ x: 0, y: 0 });
   const hasPointerRef = useRef(false);
@@ -122,8 +99,7 @@ export function ExploreCueProvider({ children }: ExploreCueProviderProps) {
   const [look, setLook] = useState(PLAIN_LOOK);
   const lookRef = useRef(PLAIN_LOOK);
   const [pressed, setPressed] = useState(false);
-  /** Where the button went down, what the cue promised there, and whether it is a drag by now. */
-  const pressRef = useRef<{ x: number; y: number; inwards: boolean; dragged: boolean } | null>(null);
+  const pressedRef = useRef(false);
   const mounted = useClientMounted();
   const pathname = usePathname();
 
@@ -329,7 +305,11 @@ export function ExploreCueProvider({ children }: ExploreCueProviderProps) {
     const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
 
     const release = () => {
-      pressRef.current = null;
+      if (!pressedRef.current) {
+        return;
+      }
+
+      pressedRef.current = false;
       setPressed(false);
     };
 
@@ -338,20 +318,8 @@ export function ExploreCueProvider({ children }: ExploreCueProviderProps) {
         return;
       }
 
-      pressRef.current = { x: event.clientX, y: event.clientY, inwards: lookRef.current.sign === "minus", dragged: false };
+      pressedRef.current = true;
       setPressed(true);
-    };
-
-    const onPointerUp = () => {
-      const press = pressRef.current;
-      if (!press) {
-        return;
-      }
-
-      release();
-      if (activeRef.current && !press.dragged && !reduceMotionRef.current) {
-        playRing(ringRef.current, press.inwards);
-      }
     };
 
     const onLeave = () => {
@@ -366,13 +334,9 @@ export function ExploreCueProvider({ children }: ExploreCueProviderProps) {
 
       mouseRef.current = { x: event.clientX, y: event.clientY };
 
-      const press = pressRef.current;
-      if (press && !(event.buttons & 1)) {
-        // Let go outside the window, where nobody said so.
+      // Let go outside the window, where nobody said so.
+      if (!(event.buttons & 1)) {
         release();
-      } else if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > CLICK_MAX_MOVE_PX) {
-        // For good, even if it ends where it began.
-        press.dragged = true;
       }
 
       if (overlayBlocksCue()) {
@@ -392,7 +356,7 @@ export function ExploreCueProvider({ children }: ExploreCueProviderProps) {
     const attach = () => {
       window.addEventListener("pointermove", onPointerMove, { passive: true, capture: true });
       window.addEventListener("pointerdown", onPointerDown, { passive: true, capture: true });
-      window.addEventListener("pointerup", onPointerUp, { passive: true, capture: true });
+      window.addEventListener("pointerup", release, { passive: true, capture: true });
       window.addEventListener("pointercancel", release, { capture: true });
       document.documentElement.addEventListener("pointerleave", onLeave);
     };
@@ -400,7 +364,7 @@ export function ExploreCueProvider({ children }: ExploreCueProviderProps) {
     const detach = () => {
       window.removeEventListener("pointermove", onPointerMove, { capture: true });
       window.removeEventListener("pointerdown", onPointerDown, { capture: true });
-      window.removeEventListener("pointerup", onPointerUp, { capture: true });
+      window.removeEventListener("pointerup", release, { capture: true });
       window.removeEventListener("pointercancel", release, { capture: true });
       document.documentElement.removeEventListener("pointerleave", onLeave);
     };
@@ -455,7 +419,6 @@ export function ExploreCueProvider({ children }: ExploreCueProviderProps) {
         data-squeeze={squeeze}
         aria-hidden="true"
       >
-        <span ref={ringRef} className={styles.ring} />
         <span className={styles.label} data-sign={look.sign ?? undefined}>
           <span className={styles.sign}>
             <span className={styles.signBar} />

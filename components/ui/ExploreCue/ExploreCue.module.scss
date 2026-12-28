@@ -65,16 +65,6 @@
   translate: -50% -50%;
 }
 
-.ring {
-  position: absolute;
-  width: var(--cue-size);
-  height: var(--cue-size);
-  border: 1px solid #fff;
-  border-radius: 22%;
-  corner-shape: squircle;
-  opacity: 0;
-}
-
 /* The word, and the sign above it. Together they rise into the square once it has opened. */
 .label {
   --cue-sign-size: 0.6875rem;
