@@ -454,6 +454,23 @@ body {
   position: relative;
 }
 
+/* Behind the address bar of an iPhone, the page ends before the screen does: Safari fills the rest with the
+   colour of `html` and `body` together. At the very end that is the wordmark's strip, so it runs on down. The
+   page keeps its own colour on the shell. */
+@supports (-webkit-touch-callout: none) {
+  html.is-footer-end:not(.is-nav-open, .is-overlay-open) {
+    background: var(--fg-color);
+
+    body {
+      background: transparent;
+    }
+
+    [data-app-shell="true"] {
+      background: var(--bg-color);
+    }
+  }
+}
+
 ::selection {
   background-color: var(--signal-color);
   color: #fff;

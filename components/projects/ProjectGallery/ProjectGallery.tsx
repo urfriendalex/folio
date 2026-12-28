@@ -29,6 +29,7 @@ import type { GalleryItemStage, GalleryStage, GalleryViewState } from "@/lib/gal
 import { SwipeReader } from "@/lib/gallery/swipeReader";
 import { PROJECT_MEDIA_MOBILE_QUERY, PROJECT_STILL_IMAGE_SIZES } from "@/lib/projectMedia";
 import { getLenis } from "@/lib/smoothScroll";
+import { keepStatusBarClear } from "@/lib/statusBarColor";
 import { ControlButton } from "./ControlButton";
 import { GalleryMarks } from "./GalleryMarks";
 import { useGalleryCue } from "./useGalleryCue";
@@ -556,6 +557,8 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [cueZooming, exitFocus, focused, stepFocus]);
+
+  useEffect(keepStatusBarClear, []);
 
   /*
    * Wheel while focused. Pinching on a trackpad zooms at the cursor. Scrolling pans a zoomed picture,

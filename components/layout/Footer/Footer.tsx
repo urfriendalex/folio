@@ -344,8 +344,15 @@ export function Footer() {
       return;
     }
 
+    /* On the page too: what an iPhone shows below the end of it takes the colour of the wordmark's strip. */
+    const setActive = (active: boolean) => {
+      if (active) host.setAttribute("data-footer-wordmark-active", "true");
+      else host.removeAttribute("data-footer-wordmark-active");
+      document.documentElement.classList.toggle("is-footer-end", active);
+    };
+
     if (!minimalFooter) {
-      host.removeAttribute("data-footer-wordmark-active");
+      setActive(false);
       return;
     }
 
@@ -377,11 +384,7 @@ export function Footer() {
       }
 
       wordmarkActive = active;
-      if (active) {
-        host.setAttribute("data-footer-wordmark-active", "true");
-      } else {
-        host.removeAttribute("data-footer-wordmark-active");
-      }
+      setActive(active);
     };
 
     update();
@@ -404,7 +407,7 @@ export function Footer() {
       window.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
       unsubscribeLenis?.();
-      host.removeAttribute("data-footer-wordmark-active");
+      setActive(false);
     };
   }, [minimalFooter]);
 
