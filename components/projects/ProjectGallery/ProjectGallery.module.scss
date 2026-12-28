@@ -429,8 +429,8 @@
   }
 }
 
-/* Compact, like the project bar. A finger still gets 44px: the space around each button counts. */
-:global(html[data-trysize="compact"]) {
+/* Smaller, like the project bar. A finger still gets 44px: the space around each button counts. */
+:global(html:is([data-trysize="compact"], [data-trysize="words"], [data-trysize="joined"], [data-trysize="slim"])) {
   .controls,
   .controlGroup {
     gap: 0.5rem;

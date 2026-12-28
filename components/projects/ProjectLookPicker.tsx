@@ -5,13 +5,17 @@ import styles from "./ProjectLookPicker.module.scss";
 
 const STORAGE_KEY = "project-look-1";
 
-/** The first option of each is how it was before. The default is what everyone else gets. */
+/** A `was` is how it looked before. The default is what everyone else gets. */
 const GROUPS = {
   glass: { options: ["was", "frost", "clear"], default: "frost" },
   border: { options: ["was", "soft", "none"], default: "soft" },
-  size: { options: ["regular", "compact"], default: "regular" },
-  motion: { options: ["was", "drawer", "glide", "float"], default: "glide" },
+  size: { options: ["regular", "slim", "words", "joined", "compact"], default: "regular" },
+  motion: {
+    options: ["was", "drawer", "glide", "float", "snap", "spring", "cascade", "split"],
+    default: "glide",
+  },
   cursor: { options: ["was", "smoke"], default: "was" },
+  loading: { options: ["run", "type", "ants", "meet", "static", "fill"], default: "run" },
 } as const;
 
 type Group = keyof typeof GROUPS;
@@ -71,25 +75,30 @@ export function ProjectLookPicker({ loading, onLoadingChange }: ProjectLookPicke
           {GROUP_NAMES.map((group) => (
             <div key={group} className={styles.group} role="group" aria-label={group}>
               <span className={styles.name}>{group}</span>
-              {GROUPS[group].options.map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  className={styles.option}
-                  aria-pressed={look[group] === option}
-                  onClick={() => setLook({ ...look, [group]: option })}
-                >
-                  {option}
-                </button>
-              ))}
+              <div className={styles.options}>
+                {GROUPS[group].options.map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    className={styles.option}
+                    aria-pressed={look[group] === option}
+                    onClick={() => {
+                      setLook({ ...look, [group]: option });
+                      /* It comes and goes too fast to choose by. */
+                      if (group === "loading") onLoadingChange(true);
+                    }}
+                  >
+                    {option}
+                  </button>
+                ))}
+                {group === "loading" && loading ? (
+                  <button type="button" className={styles.option} onClick={() => onLoadingChange(false)}>
+                    [stop]
+                  </button>
+                ) : null}
+              </div>
             </div>
           ))}
-          <div className={styles.group} role="group" aria-label="loading">
-            <span className={styles.name}>loading</span>
-            <button type="button" className={styles.option} aria-pressed={loading} onClick={() => onLoadingChange(!loading)}>
-              show
-            </button>
-          </div>
         </div>
       ) : null}
     </div>

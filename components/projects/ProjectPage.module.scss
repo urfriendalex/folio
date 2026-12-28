@@ -744,9 +744,10 @@ button.toolbarAction {
 }
 
 /*
- * Compact: one low row at every width. A phone gets the room of a whole row back.
+ * One low row at every width: a phone gets the room of a whole row back. In `words` and `joined` the buttons
+ * keep their names there, in `compact` they make do with arrows.
  */
-:global(html[data-trysize="compact"]) {
+:global(html:is([data-trysize="compact"], [data-trysize="words"], [data-trysize="joined"])) {
   .toolbarShell {
     --toolbar-block-height: 2.75rem;
     --toolbar-preview-height: 10.5rem;
@@ -799,7 +800,6 @@ button.toolbarAction {
     }
 
     .toolbarTrack {
-      grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
       grid-template-areas: "prev panel next";
       grid-template-rows: 100%;
     }
@@ -808,6 +808,14 @@ button.toolbarAction {
       justify-content: center;
       padding: 0;
     }
+  }
+}
+
+@media (max-width: 48rem) {
+  :global(html[data-trysize="compact"]) {
+    .toolbarTrack {
+      grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
+    }
 
     .navWord {
       display: none;
@@ -815,6 +823,161 @@ button.toolbarAction {
 
     .navArrow {
       display: block;
+    }
+  }
+
+  :global(html:is([data-trysize="words"], [data-trysize="joined"])) {
+    .toolbarShell {
+      --toolbar-panel-p-inline: 0.7rem;
+    }
+
+    .toolbarTrack {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+
+    .previousButton,
+    .nextButton {
+      min-width: 2.75rem;
+      padding-inline: 0.6rem;
+      font-size: 0.6rem;
+    }
+
+    .toolbarCopy h1 {
+      font-size: 0.76rem;
+    }
+  }
+}
+
+/* The longest titles still fit on the narrowest phones. */
+@media (max-width: 22.5rem) {
+  :global(html:is([data-trysize="words"], [data-trysize="joined"])) {
+    .toolbarShell {
+      --toolbar-panel-p-inline: 0.5rem;
+    }
+
+    .toolbarTrack {
+      gap: 0.25rem;
+    }
+
+    .previousButton,
+    .nextButton {
+      padding-inline: 0.35rem;
+      font-size: 0.56rem;
+    }
+
+    .toolbarCopy h1 {
+      font-size: 0.68rem;
+    }
+  }
+
+  :global(html[data-trysize="joined"]) .toolbarTrack {
+    gap: 0;
+  }
+}
+
+/* One piece of glass in three parts: a line between them, corners only at the ends. */
+:global(html[data-trysize="joined"]) {
+  .toolbarTrack {
+    gap: 0;
+  }
+
+  .previousButton {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+  }
+
+  .nextButton {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+
+  .previousButton .navGlass {
+    border-inline-end: 0;
+  }
+
+  .nextButton .navGlass {
+    border-inline-start: 0;
+  }
+
+  /* Its middle grows out of the top. */
+  .toolbarPanel,
+  .toolbarCore::before {
+    border-radius: 0;
+    transition-property: background, border-color, box-shadow, padding, border-radius;
+  }
+
+  .toolbarCore[data-expanded="true"] .toolbarPanel,
+  .toolbarCore[data-expanded="true"]::before {
+    border-start-start-radius: var(--project-toolbar-panel-radius);
+    border-start-end-radius: var(--project-toolbar-panel-radius);
+  }
+
+  /* Shrinking would tear it off the rest. */
+  .navButton:active {
+    transform: none;
+
+    .navGlass {
+      background: color-mix(in srgb, var(--bg-color) var(--project-glass-lit), transparent);
+    }
+  }
+}
+
+/* The usual layout, two rows on a phone, only lower. */
+:global(html[data-trysize="slim"]) {
+  .toolbarShell {
+    --toolbar-block-height: 2.35rem;
+    --toolbar-preview-height: 10.25rem;
+    --toolbar-panel-p-inline: 0.8rem;
+    --toolbar-panel-p-block-collapsed: 0.2rem;
+    --toolbar-panel-p-block-open: 0.75rem;
+    --toolbar-panel-p-bottom-open: 0.7rem;
+    --toolbar-expand-toggle: 1.6rem;
+    width: min(46rem, 100%);
+  }
+
+  .toolbarTrack {
+    gap: 0.35rem;
+  }
+
+  .navButton {
+    padding: 0.25rem 0.8rem;
+  }
+
+  .toolbarActions {
+    padding-top: 0.6rem;
+  }
+
+  /* 44px for a finger, up and down. */
+  .navButton::after {
+    content: "";
+    position: absolute;
+    inset: -0.2rem 0;
+  }
+
+  .expandToggle {
+    position: relative;
+    margin-right: -0.3rem;
+  }
+
+  .expandToggle::after {
+    content: "";
+    position: absolute;
+    inset: -0.6rem;
+  }
+
+  .expandGlyph {
+    width: 0.68rem;
+    height: 0.68rem;
+  }
+
+  @media (max-width: 48rem) {
+    .page {
+      --page-pad-bottom: clamp(6.25rem, 15vh, 8rem);
+    }
+
+    .toolbarShell {
+      --toolbar-track-gap: 0.35rem;
+      width: calc(100% - 2 * var(--toolbar-track-gap));
     }
   }
 }

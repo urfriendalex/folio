@@ -8,6 +8,9 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  max-width: min(21rem, calc(100vw - 2 * var(--content-padding-inline)));
+  max-height: calc(100svh - var(--header-height) - 1rem);
+  overflow-y: auto;
   padding: 0.2rem;
   border-radius: var(--radius-panel-sm);
   background: color-mix(in srgb, var(--bg-color) 94%, transparent);
@@ -24,13 +27,18 @@
 }
 
 .group {
+  display: grid;
+  grid-template-columns: 3.6rem minmax(0, 1fr);
+}
+
+.options {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
 }
 
 .name {
-  width: 3.6rem;
   padding-left: 0.5rem;
+  line-height: 2rem;
   opacity: 0.55;
 }
 
@@ -129,6 +137,158 @@
   --slide-in-wait: 40ms;
   --slide-in-wait-small: 140ms;
   --slide-fade: 360ms;
+}
+
+/* Short and dry. */
+:global(html[data-trymotion="snap"]) {
+  --slide-out-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --slide-out: 300ms;
+  --slide-out-small: 240ms;
+  --slide-in-ease: var(--ease-out-strong);
+  --slide-in: 420ms;
+  --slide-in-small: 380ms;
+  --slide-in-wait: 0ms;
+  --slide-in-wait-small: 40ms;
+  --slide-fade: 160ms;
+}
+
+/* Goes a little past its place and comes back to it. */
+:global(html[data-trymotion="spring"]) {
+  --slide-in-ease: cubic-bezier(0.3, 1.2, 0.5, 1);
+  --slide-in: 720ms;
+  --slide-in-small: 680ms;
+
+  @supports (transition-timing-function: linear(0, 1)) {
+    /* Spring physics, damping 0.7: 4.6% past. */
+    --slide-in-ease: linear(0, 0.006 1.2%, 0.033 3%, 0.085 5%, 0.17 7.5%, 0.27 10%, 0.396 13%, 0.519 16%, 0.633 19%, 0.734 22%, 0.844 26%, 0.926 30%, 0.982 34%, 1.018 38%, 1.038 42%, 1.045 46%, 1.045 50%, 1.04 54%, 1.033 58%, 1.024 63%, 1.015 68%, 1.007 74%, 1.002 80%, 0.999 87%, 0.998 94%, 1);
+  }
+}
+
+/*
+ * In these two the parts of a bar move on their own: one after another, or each to its side. The bar itself
+ * waits, and jumps once they are gone; coming back it jumps first. It still takes as long as they do,
+ * because the overlay lets go of the bar when that is over.
+ */
+:global(html:is([data-trymotion="cascade"], [data-trymotion="split"])) {
+  --slide-spread: 0ms;
+  --slide-in: 580ms;
+  --slide-in-small: 540ms;
+}
+
+:global(html[data-trymotion="cascade"]) {
+  --slide-spread: 100ms;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(html:is([data-trymotion="cascade"], [data-trymotion="split"])) {
+    /* Off to the side is not further to scroll. */
+    :global([data-app-main="true"]) {
+      overflow-x: clip;
+    }
+
+    :global([data-overlay-toolbar-slide="true"][data-overlay-toolbar-slide]) {
+      transition: transform calc(var(--slide-in-wait) + var(--slide-in) + var(--slide-spread)) steps(1, jump-start);
+
+      > div > * {
+        --part-wait: 0ms;
+        --part-height-wait: var(--toolbar-collapse-delay, 0ms);
+        --part-move: var(--slide-in) var(--slide-in-ease) calc(var(--slide-in-wait) + var(--part-wait));
+        translate: 0 0;
+        transition:
+          translate var(--part-move),
+          height var(--toolbar-motion-duration, 0ms) var(--toolbar-ease, linear) var(--part-height-wait),
+          box-shadow 280ms var(--ease-reveal),
+          transform 150ms var(--ease-out);
+      }
+
+      > div > [data-expanded="true"] {
+        --part-height-wait: 0ms;
+      }
+    }
+
+    :global([data-gallery-controls="true"][data-gallery-controls]) {
+      transition:
+        transform calc(var(--slide-out-small) + var(--slide-spread)) steps(1, jump-end),
+        visibility 0s linear calc(var(--slide-out-small) + var(--slide-spread));
+
+      > * {
+        --part-wait: 0ms;
+        translate: var(--part-x, 0) var(--part-y, 0);
+        transition: translate var(--slide-out-small) var(--slide-out-ease) var(--part-wait);
+      }
+    }
+
+    :global([data-gallery-controls="true"][data-visible="true"]) {
+      transition: visibility 0s;
+
+      > * {
+        translate: 0 0;
+        transition: translate var(--slide-in-small) var(--slide-in-ease)
+          calc(var(--slide-in-wait-small) + var(--part-wait));
+      }
+    }
+  }
+
+  :global(html:is([data-trymotion="cascade"], [data-trymotion="split"]):is(.is-gallery-focus, .is-overlay-toolbar-out)) {
+    :global([data-overlay-toolbar-slide="true"][data-overlay-toolbar-slide]) {
+      --part-y: var(--gallery-toolbar-exit-y, 100vh);
+      transition: transform calc(var(--slide-out) + var(--slide-spread)) steps(1, jump-end);
+
+      > div > * {
+        --part-move: var(--slide-out) var(--slide-out-ease) var(--part-wait);
+        translate: 0 var(--part-y);
+      }
+    }
+  }
+
+  :global(html:is([data-trymotion="cascade"], [data-trymotion="split"]).is-overlay-toolbar-out) {
+    :global([data-overlay-toolbar-slide="true"][data-overlay-toolbar-slide]) {
+      --part-y: var(--overlay-toolbar-exit-y, 100%);
+    }
+  }
+
+  /* Previous, title, next. */
+  :global(html[data-trymotion="cascade"]) {
+    :global([data-overlay-toolbar-slide="true"][data-overlay-toolbar-slide]) > div > * {
+      &:nth-child(2) {
+        --part-wait: 45ms;
+      }
+
+      &:nth-child(3) {
+        --part-wait: 90ms;
+      }
+    }
+
+    :global([data-gallery-controls="true"][data-gallery-controls]) > * {
+      --part-y: calc(100% + var(--controls-inset) + var(--controls-exit));
+
+      &:nth-child(2) {
+        --part-wait: 60ms;
+      }
+    }
+  }
+
+  :global(html[data-trymotion="split"]) {
+    :global([data-gallery-controls="true"][data-gallery-controls]) > * {
+      --part-x: calc(-100% - 3rem);
+
+      &:nth-child(2) {
+        --part-x: calc(100% + 3rem);
+      }
+    }
+  }
+
+  :global(html[data-trymotion="split"]:is(.is-gallery-focus, .is-overlay-toolbar-out)) {
+    :global([data-overlay-toolbar-slide="true"][data-overlay-toolbar-slide]) > div > * {
+      &:first-child {
+        translate: calc(-50vw - 1rem) 0;
+      }
+
+      &:nth-child(3) {
+        translate: calc(50vw + 1rem) 0;
+      }
+    }
+  }
 }
 
 /* cursor ------------------------------------------------------------------------------------ */
