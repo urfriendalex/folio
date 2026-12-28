@@ -13,6 +13,7 @@ import {
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import gsap from "gsap";
+import { EASE } from "@/lib/motion";
 import { useClientMounted } from "@/lib/useClientMounted";
 import styles from "./ExploreCue.module.scss";
 
@@ -20,9 +21,25 @@ const FOLLOW_DURATION = 0.18;
 const FOLLOW_EASE = "power3.out";
 const EXIT_MS = 420;
 const HANDOFF_MS = 80;
+/** Pressed and moved this far, it was a drag: no ring. */
+const CLICK_MAX_MOVE_PX = 8;
 
-export type ExploreCueShowOptions = {
-  label?: string;
+/** The words, in the order they roll in: one further down this list comes from below, one further up from above. */
+const LABELS = ["prev", "zoom", "next", "drag", "explore"] as const;
+
+export type ExploreCueLabel = (typeof LABELS)[number];
+
+type ExploreCueLook = {
+  label: ExploreCueLabel;
+  /** Above the word. The plus turns into the minus. */
+  sign: "plus" | "minus" | null;
+  /** While the page zooms under the pointer the square goes along: fuller on the way in, tighter on the way out. */
+  swell: "in" | "out" | null;
+};
+
+const PLAIN_LOOK: ExploreCueLook = { label: "explore", sign: null, swell: null };
+
+export type ExploreCueShowOptions = Partial<ExploreCueLook> & {
   /** Viewport pointer. Overlay follow only — never a host-local point. */
   pointer?: { x: number; y: number };
   /** Keyboard only. Ignored once a pointer has been seen. */
@@ -30,15 +47,19 @@ export type ExploreCueShowOptions = {
 };
 
 type ExploreCueApi = {
-  show: (host: HTMLElement, options?: ExploreCueShowOptions) => void;
+  /** False while an overlay or the menu keeps the cue away; the host then needs the ordinary cursor. */
+  show: (host: HTMLElement, options?: ExploreCueShowOptions) => boolean;
   hide: (host?: HTMLElement) => void;
+  /** Where the mouse was last seen, for a host that comes up under it. Null once it has left the window. */
+  mouse: () => { x: number; y: number } | null;
 };
 
 const ExploreCueContext = createContext<ExploreCueApi | null>(null);
 
 const noopApi: ExploreCueApi = {
-  show() {},
+  show: () => false,
   hide() {},
+  mouse: () => null,
 };
 
 export function useExploreCue(): ExploreCueApi {
@@ -58,6 +79,25 @@ function overlayBlocksCue() {
   );
 }
 
+/** A thin outline answers a click: it leaves the square to zoom in, and closes in on it to zoom out. */
+function playRing(ring: HTMLElement | null, inwards: boolean) {
+  if (!ring) return;
+  ring.getAnimations().forEach((animation) => animation.cancel());
+  ring.animate(
+    inwards
+      ? [
+          { transform: "scale(1.6)", opacity: 0 },
+          { transform: "scale(1.15)", opacity: 0.7, offset: 0.45 },
+          { transform: "scale(0.9)", opacity: 0 },
+        ]
+      : [
+          { transform: "scale(0.85)", opacity: 0.8 },
+          { transform: "scale(1.6)", opacity: 0 },
+        ],
+    { duration: inwards ? 420 : 520, easing: EASE.outSoft },
+  );
+}
+
 type ExploreCueProviderProps = {
   children: ReactNode;
 };
@@ -65,9 +105,11 @@ type ExploreCueProviderProps = {
 export function ExploreCueProvider({ children }: ExploreCueProviderProps) {
   const frostRef = useRef<HTMLSpanElement | null>(null);
   const blendRef = useRef<HTMLSpanElement | null>(null);
+  const ringRef = useRef<HTMLSpanElement | null>(null);
   const hostRef = useRef<HTMLElement | null>(null);
   const posRef = useRef({ x: 0, y: 0 });
   const hasPointerRef = useRef(false);
+  const mouseRef = useRef<{ x: number; y: number } | null>(null);
   const followRef = useRef<{
     xTo: ReturnType<typeof gsap.quickTo>;
     yTo: ReturnType<typeof gsap.quickTo>;
@@ -77,8 +119,11 @@ export function ExploreCueProvider({ children }: ExploreCueProviderProps) {
   const activeRef = useRef(false);
   const reduceMotionRef = useRef(false);
   const [active, setActive] = useState(false);
-  const [label, setLabel] = useState("explore");
-  const labelRef = useRef("explore");
+  const [look, setLook] = useState(PLAIN_LOOK);
+  const lookRef = useRef(PLAIN_LOOK);
+  const [pressed, setPressed] = useState(false);
+  /** Where the button went down, what the cue promised there, and whether it is a drag by now. */
+  const pressRef = useRef<{ x: number; y: number; inwards: boolean; dragged: boolean } | null>(null);
   const mounted = useClientMounted();
   const pathname = usePathname();
 
@@ -120,7 +165,7 @@ export function ExploreCueProvider({ children }: ExploreCueProviderProps) {
   const show = useCallback(
     (host: HTMLElement, options?: ExploreCueShowOptions) => {
       if (overlayBlocksCue()) {
-        return;
+        return false;
       }
 
       if (exitTimerRef.current) {
@@ -129,29 +174,39 @@ export function ExploreCueProvider({ children }: ExploreCueProviderProps) {
       }
 
       hideGenRef.current += 1;
+      const gone = hostRef.current === null;
       hostRef.current = host;
 
-      const nextLabel = options?.label ?? "explore";
-      if (labelRef.current !== nextLabel) {
-        labelRef.current = nextLabel;
-        setLabel(nextLabel);
+      const { label = PLAIN_LOOK.label, sign = null, swell = null } = options ?? {};
+      const shown = lookRef.current;
+      if (shown.label !== label || shown.sign !== sign || shown.swell !== swell) {
+        lookRef.current = { label, sign, swell };
+        setLook(lookRef.current);
       }
 
       if (options?.pointer) {
         // Window capture already follows while active; only seed on first show.
         if (!activeRef.current) {
-          followTo(options.pointer.x, options.pointer.y);
+          const { x, y } = options.pointer;
+          if (gone) {
+            // Nothing left to see of the last place: grow right here instead of sliding over from there.
+            seedAt(x, y);
+            followRef.current?.xTo(x, x);
+            followRef.current?.yTo(y, y);
+            hasPointerRef.current = true;
+          } else {
+            followTo(x, y);
+          }
         }
       } else if (!hasPointerRef.current && options?.at) {
         seedAt(options.at.x, options.at.y);
       }
 
-      if (activeRef.current) {
-        return;
+      if (!activeRef.current) {
+        activeRef.current = true;
+        setActive(true);
       }
-
-      activeRef.current = true;
-      setActive(true);
+      return true;
     },
     [followTo, seedAt],
   );
@@ -210,6 +265,7 @@ export function ExploreCueProvider({ children }: ExploreCueProviderProps) {
     () => ({
       show,
       hide,
+      mouse: () => mouseRef.current,
     }),
     [hide, show],
   );
@@ -272,9 +328,51 @@ export function ExploreCueProvider({ children }: ExploreCueProviderProps) {
   useLayoutEffect(() => {
     const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
 
+    const release = () => {
+      pressRef.current = null;
+      setPressed(false);
+    };
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (!activeRef.current || event.button !== 0 || !isFinePointer(event.pointerType)) {
+        return;
+      }
+
+      pressRef.current = { x: event.clientX, y: event.clientY, inwards: lookRef.current.sign === "minus", dragged: false };
+      setPressed(true);
+    };
+
+    const onPointerUp = () => {
+      const press = pressRef.current;
+      if (!press) {
+        return;
+      }
+
+      release();
+      if (activeRef.current && !press.dragged && !reduceMotionRef.current) {
+        playRing(ringRef.current, press.inwards);
+      }
+    };
+
+    const onLeave = () => {
+      mouseRef.current = null;
+    };
+
     const onPointerMove = (event: PointerEvent) => {
       if (!isFinePointer(event.pointerType)) {
+        onLeave();
         return;
+      }
+
+      mouseRef.current = { x: event.clientX, y: event.clientY };
+
+      const press = pressRef.current;
+      if (press && !(event.buttons & 1)) {
+        // Let go outside the window, where nobody said so.
+        release();
+      } else if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > CLICK_MAX_MOVE_PX) {
+        // For good, even if it ends where it began.
+        press.dragged = true;
       }
 
       if (overlayBlocksCue()) {
@@ -293,10 +391,18 @@ export function ExploreCueProvider({ children }: ExploreCueProviderProps) {
 
     const attach = () => {
       window.addEventListener("pointermove", onPointerMove, { passive: true, capture: true });
+      window.addEventListener("pointerdown", onPointerDown, { passive: true, capture: true });
+      window.addEventListener("pointerup", onPointerUp, { passive: true, capture: true });
+      window.addEventListener("pointercancel", release, { capture: true });
+      document.documentElement.addEventListener("pointerleave", onLeave);
     };
 
     const detach = () => {
       window.removeEventListener("pointermove", onPointerMove, { capture: true });
+      window.removeEventListener("pointerdown", onPointerDown, { capture: true });
+      window.removeEventListener("pointerup", onPointerUp, { capture: true });
+      window.removeEventListener("pointercancel", release, { capture: true });
+      document.documentElement.removeEventListener("pointerleave", onLeave);
     };
 
     if (finePointer.matches) {
@@ -328,6 +434,9 @@ export function ExploreCueProvider({ children }: ExploreCueProviderProps) {
     };
   }, []);
 
+  const squeeze = pressed ? "press" : (look.swell ?? undefined);
+  const place = LABELS.indexOf(look.label);
+
   const overlay = (
     <>
       <span
@@ -335,6 +444,7 @@ export function ExploreCueProvider({ children }: ExploreCueProviderProps) {
         className={styles.frost}
         data-explore-cue="true"
         data-active={active ? "true" : "false"}
+        data-squeeze={squeeze}
         aria-hidden="true"
       />
       <span
@@ -342,13 +452,25 @@ export function ExploreCueProvider({ children }: ExploreCueProviderProps) {
         className={styles.blend}
         data-explore-cue-label="true"
         data-active={active ? "true" : "false"}
+        data-squeeze={squeeze}
         aria-hidden="true"
       >
-        <span className={styles.label}>
+        <span ref={ringRef} className={styles.ring} />
+        <span className={styles.label} data-sign={look.sign ?? undefined}>
+          <span className={styles.sign}>
+            <span className={styles.signBar} />
+            <span className={styles.signBar} />
+          </span>
           <span className={styles.labelClip}>
-            <span key={label} className={styles.labelText}>
-              {label}
-            </span>
+            {LABELS.map((label, index) => (
+              <span
+                key={label}
+                className={styles.labelText}
+                data-place={index === place ? "here" : index < place ? "above" : "below"}
+              >
+                {label}
+              </span>
+            ))}
           </span>
         </span>
       </span>

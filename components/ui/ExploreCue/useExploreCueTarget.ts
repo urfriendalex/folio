@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type FocusEvent, type PointerEvent } from "react";
-import { useExploreCue } from "./ExploreCueProvider";
+import { useExploreCue, type ExploreCueLabel } from "./ExploreCueProvider";
 import { KEYBOARD_FOCUS_SELECTOR } from "@/lib/inputModality";
 import { isPointerOverLoadedMedia, loadedMediaPaintBox } from "./loadedMediaHit";
 
@@ -28,7 +28,7 @@ const LOADED_MEDIA_ATTRS = [
 
 export type UseExploreCueTargetOptions = {
   enabled?: boolean;
-  label?: string;
+  label?: ExploreCueLabel;
 };
 
 export function useExploreCueTarget<T extends HTMLElement>({

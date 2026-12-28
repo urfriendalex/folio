@@ -6,6 +6,12 @@
   initial-value: 0;
 }
 
+@property --cue-squeeze {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
 :root {
   /* —— Motion tokens ——————————————————————————————————————————————————————
      Pick by intent, not by look. Mirrored for JS (WAAPI/GSAP) in `lib/motion.ts`.
@@ -108,6 +114,8 @@
   --blur-glass-md: 10px;
   /* Shared with lib/gpuWarmup.ts, which pre-compiles this effect behind the preloader. */
   --explore-cue-frost: blur(var(--blur-glass-md)) saturate(120%);
+  --explore-cue-tint: rgb(255 255 255 / 0.08);
+  --explore-cue-ink: difference; /* blend mode of the white word on it */
   --blur-glass-lg: 16px;
   --shadow-glass-sm: 0 0.5rem 1.3rem rgb(0 0 0 / 0.04);
   --shadow-glass-md: 0 0.85rem 2rem rgb(16 16 16 / 0.08);

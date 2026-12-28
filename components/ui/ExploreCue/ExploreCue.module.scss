@@ -9,23 +9,48 @@
   --cue-y: 0px;
   --cue-size: 4.25rem;
   --cue-grow: 0;
+  /* What it does under a click or a zoom. A number of its own, so that it can play while the square still grows. */
+  --cue-squeeze: 1;
 
   position: fixed;
   pointer-events: none;
-  transition-property: --cue-grow;
-  transition-duration: 420ms;
+  transition:
+    --cue-grow 420ms var(--ease-out),
+    --cue-squeeze 420ms var(--ease-spring-press);
+}
+
+.frost[data-squeeze="press"],
+.blend[data-squeeze="press"] {
+  --cue-squeeze: 0.8;
+  transition-duration: 420ms, var(--duration-press);
+  transition-timing-function: var(--ease-out);
+}
+
+.frost[data-squeeze="in"],
+.blend[data-squeeze="in"] {
+  --cue-squeeze: 1.16;
+  transition-duration: 420ms, var(--duration-fast);
+  transition-timing-function: var(--ease-out);
+}
+
+.frost[data-squeeze="out"],
+.blend[data-squeeze="out"] {
+  --cue-squeeze: 0.88;
+  transition-duration: 420ms, var(--duration-fast);
   transition-timing-function: var(--ease-out);
 }
 
 .frost {
-  left: calc(var(--cue-x) - (var(--cue-size) * var(--cue-grow) / 2));
-  top: calc(var(--cue-y) - (var(--cue-size) * var(--cue-grow) / 2));
+  --cue-side: calc(var(--cue-size) * var(--cue-grow) * var(--cue-squeeze));
+
+  left: calc(var(--cue-x) - var(--cue-side) / 2);
+  top: calc(var(--cue-y) - var(--cue-side) / 2);
   z-index: 25;
-  width: calc(var(--cue-size) * var(--cue-grow));
-  height: calc(var(--cue-size) * var(--cue-grow));
+  width: var(--cue-side);
+  height: var(--cue-side);
   border-radius: 22%;
   corner-shape: squircle;
-  background: rgb(255 255 255 / 0.08);
+  background: var(--explore-cue-tint);
   -webkit-backdrop-filter: var(--explore-cue-frost);
   backdrop-filter: var(--explore-cue-frost);
 }
@@ -36,32 +61,101 @@
   top: var(--cue-y);
   display: grid;
   place-items: center;
-  mix-blend-mode: difference;
+  mix-blend-mode: var(--explore-cue-ink);
   translate: -50% -50%;
 }
 
+.ring {
+  position: absolute;
+  width: var(--cue-size);
+  height: var(--cue-size);
+  border: 1px solid #fff;
+  border-radius: 22%;
+  corner-shape: squircle;
+  opacity: 0;
+}
+
+/* The word, and the sign above it. Together they rise into the square once it has opened. */
 .label {
+  --cue-sign-size: 0.6875rem;
+
+  position: relative;
+  display: grid;
+  place-items: center;
   font-family: var(--font-pixel-square-stack);
   font-size: 0.62rem;
   letter-spacing: 0.08em;
   line-height: 1.15;
   text-transform: lowercase;
   color: #fff;
-}
-
-.labelClip {
-  display: block;
-  overflow: hidden;
-  line-height: inherit;
-}
-
-.labelText {
-  display: block;
   opacity: 0;
   transform: translate3d(0, 0.75em, 0);
+  scale: var(--cue-squeeze);
   transition-property: opacity, transform;
   transition-duration: 280ms, 620ms;
   transition-timing-function: ease, var(--ease-reveal);
+}
+
+.labelClip {
+  display: grid;
+  justify-items: center;
+  overflow: hidden;
+  line-height: inherit;
+  transition: transform 360ms var(--ease-move);
+}
+
+.label[data-sign] .labelClip {
+  transform: translate3d(0, 0.5rem, 0);
+}
+
+/* All words lie in one place; changing them rolls one out and the next one in. */
+.labelText {
+  grid-area: 1 / 1;
+  transition:
+    opacity 180ms ease,
+    transform 320ms var(--ease-out);
+}
+
+.labelText[data-place="above"] {
+  opacity: 0;
+  transform: translate3d(0, -1.1em, 0);
+}
+
+.labelText[data-place="below"] {
+  opacity: 0;
+  transform: translate3d(0, 1.1em, 0);
+}
+
+/* Two bars. The plus makes a quarter turn while one of them folds away, and lies there as the minus. */
+.sign {
+  position: absolute;
+  top: calc(50% - var(--cue-sign-size) / 2 - 0.5rem);
+  left: calc(50% - var(--cue-sign-size) / 2);
+  width: var(--cue-sign-size);
+  height: var(--cue-sign-size);
+  transition: rotate 360ms var(--ease-move);
+}
+
+.label[data-sign="minus"] .sign {
+  rotate: 90deg;
+}
+
+.signBar {
+  position: absolute;
+  inset: calc(50% - 1px) 0;
+  background: #fff;
+  transform: scaleX(0);
+  transition: transform 280ms var(--ease-move);
+}
+
+.signBar:last-child {
+  inset: 0 calc(50% - 1px);
+  transform: scaleY(0);
+}
+
+.label[data-sign="plus"] .signBar,
+.label[data-sign="minus"] .signBar:last-child {
+  transform: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -73,7 +167,7 @@
     --cue-grow: 1;
   }
 
-  .blend[data-active="true"] .labelText {
+  .blend[data-active="true"] .label {
     opacity: 1;
     transform: translate3d(0, 0, 0);
     transition-delay: 140ms, 140ms;
@@ -89,19 +183,25 @@
 
 @media (prefers-reduced-motion: reduce) {
   .frost,
-  .labelText {
+  .blend {
+    --cue-squeeze: 1 !important;
+  }
+
+  .frost,
+  .blend,
+  .label,
+  .labelClip,
+  .labelText,
+  .sign,
+  .signBar {
     transition: none;
   }
 
-  @media (hover: hover) and (pointer: fine) {
-    .frost[data-active="true"] {
-      --cue-grow: 1;
-    }
+  .label {
+    transform: none;
+  }
 
-    .blend[data-active="true"] .labelText {
-      opacity: 1;
-      transform: none;
-      transition-delay: 0ms;
-    }
+  .blend[data-active="true"] .label {
+    transition-delay: 0ms;
   }
 }

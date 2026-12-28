@@ -97,8 +97,20 @@
   cursor: zoom-out;
 }
 
-.focusLayer[data-over="neighbour"] {
-  cursor: pointer;
+/* With a mouse the site's own cursor says what a click does (`useGalleryCue`), and hides this one. The browser's
+   magnifiers are only for a mouse on a touch screen, which does not get it. */
+@media (hover: hover) and (pointer: fine) {
+  .itemButton {
+    cursor: inherit;
+  }
+
+  .focusLayer[data-active="true"] {
+    cursor: default;
+  }
+
+  .focusLayer[data-cue-over-media="true"] {
+    cursor: none;
+  }
 }
 
 .controls {

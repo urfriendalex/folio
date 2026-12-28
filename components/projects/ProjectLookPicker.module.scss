@@ -130,3 +130,11 @@
   --slide-in-wait-small: 140ms;
   --slide-fade: 360ms;
 }
+
+/* cursor ------------------------------------------------------------------------------------ */
+/* The usual ink is the opposite of what is behind it, which on a middling grey is that same grey. On smoked
+   glass the word stays white, and reads at 4.5:1 even over a white picture. */
+:global(html[data-trycursor="smoke"]) {
+  --explore-cue-tint: rgb(40 40 40 / 0.65);
+  --explore-cue-ink: normal;
+}

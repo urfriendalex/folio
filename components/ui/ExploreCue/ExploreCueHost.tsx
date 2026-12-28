@@ -3,11 +3,12 @@
 /* eslint-disable react-hooks/refs -- Hook returns stable event/ref callbacks; refs are read only when those callbacks run. */
 
 import { type ComponentProps } from "react";
+import type { ExploreCueLabel } from "./ExploreCueProvider";
 import { useExploreCueTarget } from "./useExploreCueTarget";
 
 type ExploreCueHostProps = ComponentProps<"div"> & {
   enabled?: boolean;
-  label?: string;
+  label?: ExploreCueLabel;
 };
 
 export function ExploreCueHost({

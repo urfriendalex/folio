@@ -11,6 +11,7 @@ const GROUPS = {
   border: { options: ["was", "soft", "none"], default: "soft" },
   size: { options: ["regular", "compact"], default: "regular" },
   motion: { options: ["was", "drawer", "glide", "float"], default: "glide" },
+  cursor: { options: ["was", "smoke"], default: "was" },
 } as const;
 
 type Group = keyof typeof GROUPS;

@@ -30,6 +30,7 @@ import { PROJECT_MEDIA_MOBILE_QUERY, PROJECT_STILL_IMAGE_SIZES } from "@/lib/pro
 import { getLenis } from "@/lib/smoothScroll";
 import { ControlButton } from "./ControlButton";
 import { GalleryMarks } from "./GalleryMarks";
+import { useGalleryCue } from "./useGalleryCue";
 import styles from "./ProjectGallery.module.scss";
 
 const ZOOM_FACTOR = 1.5;
@@ -202,6 +203,14 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
   const media = project.media;
   const focusIndex = view.focus;
   const focused = focusIndex !== null;
+
+  const cueZooming = useGalleryCue({
+    enabled: mode === "gl" && !flightActive,
+    stageRef,
+    sectionRef,
+    layerRef: focusLayerRef,
+    gestureRef,
+  });
 
   /* ---------------------------------------------------------------------------------------------
      Flight: claimed before paint, so the first item is never drawn twice under the ghost.
@@ -517,11 +526,13 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
         case "+":
         case "=":
           event.preventDefault();
+          cueZooming(ZOOM_FACTOR);
           stage?.zoomBy(ZOOM_FACTOR);
           break;
         case "-":
         case "_":
           event.preventDefault();
+          cueZooming(1 / ZOOM_FACTOR);
           stage?.zoomBy(1 / ZOOM_FACTOR);
           break;
         case "0":
@@ -538,7 +549,7 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [exitFocus, focused, stepFocus]);
+  }, [cueZooming, exitFocus, focused, stepFocus]);
 
   /*
    * Wheel while focused. Pinching on a trackpad zooms at the cursor. Scrolling pans a zoomed picture,
@@ -592,6 +603,7 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
 
       if (event.ctrlKey) {
         const factor = Math.exp(-clamp(dy, -60, 60) * 0.01);
+        cueZooming(factor);
         /* A trackpad sends many small steps, already smooth; a mouse wheel sends big ones that need easing. */
         if (Math.abs(dy) < 40) {
           hold("view", stage);
@@ -654,6 +666,7 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
         stage?.beginView();
       } else if (event.type === "gesturechange") {
         stage?.moveView(scale / lastScale, clientX, clientY, clientX, clientY, now);
+        cueZooming(scale / lastScale);
         lastScale = scale;
       } else {
         stage?.endView(now);
@@ -668,7 +681,7 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
       root.removeEventListener("wheel", onWheel);
       gestureEvents.forEach((type) => root.removeEventListener(type, onGesture));
     };
-  }, [focused, stepFocus]);
+  }, [cueZooming, focused, stepFocus]);
 
   /* ---------------------------------------------------------------------------------------------
      Pointer
@@ -759,13 +772,7 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
     const pointers = pointersRef.current;
     const pointer = pointers.get(event.pointerId);
     const stage = stageRef.current;
-    if (!stage) return;
-    if (!pointer) {
-      /* A click on the item above or below opens that one, so the cursor should not say "zoom out". */
-      const under = event.pointerType === "mouse" ? stage.pick(event.clientX, event.clientY) : null;
-      event.currentTarget.dataset.over = under !== null && under !== stage.focus ? "neighbour" : "";
-      return;
-    }
+    if (!stage || !pointer) return;
 
     if (gestureRef.current === "pressed") {
       const travelX = event.clientX - pointer.startX;

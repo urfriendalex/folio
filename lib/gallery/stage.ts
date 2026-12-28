@@ -278,6 +278,7 @@ export class GalleryStage {
   private failListeners = new Set<() => void>();
   private readyListeners = new Set<(index: number, stage: GalleryItemStage) => void>();
   private pageListeners = new Set<() => void>();
+  private drawListeners = new Set<() => void>();
   private toldPage = 0;
   /** The clip whose picture was sent last, so that two playing at once take turns. */
   private lastVideoRefresh = 0;
@@ -834,6 +835,14 @@ export class GalleryStage {
     };
   }
 
+  /** Called after every drawn frame: pictures may have moved under a mouse that did not. */
+  onDraw(listener: () => void) {
+    this.drawListeners.add(listener);
+    return () => {
+      this.drawListeners.delete(listener);
+    };
+  }
+
   /** Under a menu or an overlay the clips stop: they would take the time its own movement needs. */
   setCovered(covered: boolean) {
     if (covered === this.covered) return;
@@ -894,6 +903,7 @@ export class GalleryStage {
     if (busy) {
       this.raf = requestAnimationFrame(this.tick);
     }
+    this.drawListeners.forEach((listener) => listener());
   };
 
   /**
