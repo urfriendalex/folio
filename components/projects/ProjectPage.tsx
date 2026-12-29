@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -98,17 +99,14 @@ export function ProjectPage({
   const overviewTriggerRef = useRef<HTMLElement | null>(null);
   const overviewCloseTimerRef = useRef<number | null>(null);
   const overviewOpenFrameRef = useRef<number | null>(null);
-  const overviewContentFrameRef = useRef<number | null>(null);
   const overviewRestoreFrameRef = useRef<number | null>(null);
 
   const clearOverviewTimers = useCallback(() => {
     if (overviewCloseTimerRef.current !== null) window.clearTimeout(overviewCloseTimerRef.current);
     if (overviewOpenFrameRef.current !== null) window.cancelAnimationFrame(overviewOpenFrameRef.current);
-    if (overviewContentFrameRef.current !== null) window.cancelAnimationFrame(overviewContentFrameRef.current);
     if (overviewRestoreFrameRef.current !== null) window.cancelAnimationFrame(overviewRestoreFrameRef.current);
     overviewCloseTimerRef.current = null;
     overviewOpenFrameRef.current = null;
-    overviewContentFrameRef.current = null;
     overviewRestoreFrameRef.current = null;
   }, []);
 
@@ -163,10 +161,6 @@ export function ProjectPage({
       overviewOpenFrameRef.current = window.requestAnimationFrame(() => {
         overviewOpenFrameRef.current = null;
         setOverviewVisible(true);
-        overviewContentFrameRef.current = window.requestAnimationFrame(() => {
-          overviewContentFrameRef.current = null;
-          setOverviewContentVisible(true);
-        });
       });
       return;
     }
@@ -184,12 +178,17 @@ export function ProjectPage({
     overviewOpenFrameRef.current = window.requestAnimationFrame(() => {
       overviewOpenFrameRef.current = null;
       setOverviewVisible(true);
-      overviewContentFrameRef.current = window.requestAnimationFrame(() => {
-        overviewContentFrameRef.current = null;
-        setOverviewContentVisible(true);
-      });
     });
   }, [clearOverviewTimers]);
+
+  /* The copy is split into lines in the same commit that makes the sheet visible: both updates come from one
+     rendering step. Ask for the reveal frame from here, after that commit. Asked for any earlier, a busy page
+     can split and reveal in one go, and the new lines have no hidden state to fade in from. */
+  useLayoutEffect(() => {
+    if (!overviewVisible) return;
+    const frame = window.requestAnimationFrame(() => setOverviewContentVisible(true));
+    return () => window.cancelAnimationFrame(frame);
+  }, [overviewVisible]);
 
   useEffect(() => {
     const onPopState = () => {
