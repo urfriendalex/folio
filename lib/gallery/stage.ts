@@ -1,5 +1,7 @@
 import { Mesh, Plane, Program, Renderer, Texture, Transform } from "ogl";
+import type { GalleryClip } from "./flight";
 import type { ProjectMediaAsset, ProjectMediaSlot } from "@/content/projects/types";
+import { DISSOLVE_MS } from "@/lib/mediaDissolve";
 import { getGalleryCanvas } from "./canvasRegistry";
 import { curlAt, curlStrength, flatReach } from "./curl";
 import { galleryAsset, galleryStillSrc, optimizedImageUrl, previewImageUrl } from "./media";
@@ -16,6 +18,9 @@ export type GalleryItemInput = {
 export type GalleryAttachOptions = {
   mobile: boolean;
   reducedMotion: boolean;
+  /** The first item is flying in from its card: the others stay out until `letOthersIn()`, and its clip goes on
+      from where the card had it. */
+  flight?: { clip: GalleryClip | null };
 };
 
 /** What of an item is there to be drawn: its small copy, or the picture itself. */
@@ -40,8 +45,6 @@ const LOAD_DISTANCE = 2;
 const RELEASE_DISTANCE = 4;
 const MAX_CONCURRENT_LOADS = 3;
 const MAX_CONCURRENT_PREVIEWS = 6;
-/** How long a picture takes to come in over what stood in for it, when somebody was looking at that. */
-const DISSOLVE_S = 0.3;
 /** Clips playing at once: normally, and when the browser holds frames back. More hardly fit on a screen. */
 const MAX_PLAYING_VIDEOS = 3;
 const MAX_PLAYING_VIDEOS_LITE = 2;
@@ -54,8 +57,13 @@ const SLOW_COPY_MS = 8;
 const CLIP_UNDER_WAY_MS = 250;
 /** Longest frame step fed to the dampers; a tab coming back from the background must not jump. */
 const MAX_DT = 1 / 20;
+/** Items rise into place; after a flight from further down, as they are all there is to look at then. */
 const APPEAR_RISE_PX = 56;
+const APPEAR_RISE_AFTER_FLIGHT = 0.18;
 const APPEAR_STAGGER_S = 0.07;
+const APPEAR_OMEGA = 8;
+/** An item is solid well before it is in place, so that what moves is a picture and not a haze. */
+const APPEAR_FADE = 2;
 /** Added to the gap on each side of an opened item, as a share of the screen height. */
 const FOCUS_GAP_RATIO = 0.16;
 /** How far the items around an opened one fade into the page. */
@@ -110,14 +118,6 @@ const STILL_WIDTH_TOLERANCE = 0.9;
 /** Loading a page is slow everywhere; frames only count once that is over. */
 const FRAME_WATCH_DELAY_MS = 1200;
 
-function damp(current: number, target: number, lambda: number, dt: number) {
-  return current + (target - current) * (1 - Math.exp(-lambda * dt));
-}
-
-function settled(a: number, b: number, epsilon = 0.0005) {
-  return Math.abs(a - b) < epsilon;
-}
-
 /** Zoom keeps following the fingers past its limits, with growing resistance. */
 function rubberZoom(raw: number) {
   if (raw < ZOOM_MIN) return ZOOM_MIN - (ZOOM_MIN - raw) * 0.4;
@@ -152,6 +152,8 @@ class GalleryPlane {
   videoRefreshedAt = 0;
   /** The browser refused to start the clip (Low Power Mode does); wait for a touch instead of retrying. */
   videoBlocked = false;
+  /** Where the clip starts: the card it flew in from was already playing it. */
+  videoStart = 0;
 
   base: Rect = { cx: 0, cy: 0, w: 0, h: 0 };
   rect: Rect = { cx: 0, cy: 0, w: 0, h: 0 };
@@ -164,8 +166,10 @@ class GalleryPlane {
   /** Its stand-in has been on screen: the picture dissolves in over it. If not, it is simply there. */
   awaited = false;
   alpha = 0;
-  appear = 0;
+  readonly appear = spring();
   appearDelay = 0;
+  /** How far below its place it starts, in px. */
+  rise = APPEAR_RISE_PX;
   /** Not drawn yet: the page or a flight still shows the item. */
   held = false;
   focusWeight = 0;
@@ -201,6 +205,11 @@ class GalleryPlane {
 
   get onScreen() {
     return this.distance < 0.5 && this.alpha > 0.05;
+  }
+
+  /** Its card is still on the way, and hangs on the picture its clip has to go on from. */
+  get awaitsLanding() {
+    return this.held && this.videoStart > 0;
   }
 
   get mediaAspect() {
@@ -366,13 +375,15 @@ export class GalleryStage {
     this.planes = items.map((item, index) => {
       const plane = new GalleryPlane(index, item.el, item.media, options.mobile, this.geometry, this.program);
       plane.appearDelay = options.reducedMotion ? 0 : Math.min(index, 4) * APPEAR_STAGGER_S;
-      plane.held = index === 0;
+      plane.held = index === 0 || options.flight !== undefined;
       plane.radius = Number.parseFloat(getComputedStyle(item.el).borderTopLeftRadius) || 0;
       plane.mesh.onBeforeRender(() => this.applyUniforms(plane));
       plane.mesh.setParent(this.scene);
       this.loadTone(plane);
       return plane;
     });
+    const clip = options.flight?.clip;
+    if (clip && this.planes[0]?.asset.src === clip.src) this.planes[0].videoStart = clip.time;
     this.measureFlat();
     this.placeCanvas();
     this.canvas.style.visibility = "visible";
@@ -421,15 +432,29 @@ export class GalleryStage {
     if (!plane?.held) return;
     plane.held = false;
     plane.awaited = awaited;
-    plane.appear = 1;
+    snapSpring(plane.appear, 1);
     plane.alpha = 1;
     plane.appearDelay = 0;
+    this.invalidate();
+  }
+
+  /** The first item is as good as in its place: the others follow, one shortly after another. */
+  letOthersIn() {
+    const elapsed = (performance.now() - this.attachedAt) / 1000;
+    for (const plane of this.planes) {
+      if (plane.index === 0 || !plane.held) continue;
+      plane.held = false;
+      plane.appearDelay = elapsed + Math.min(plane.index - 1, 4) * APPEAR_STAGGER_S;
+      plane.rise = this.height * APPEAR_RISE_AFTER_FLIGHT;
+    }
     this.invalidate();
   }
 
   isItemReady(index: number) {
     const plane = this.planes[index];
     if (!plane) return false;
+    /* A clip that goes on from its card must not jump back to its first picture. */
+    if (plane.videoStart > 0 && !plane.videoBlocked) return plane.videoReady;
     return plane.stillState === "ready" || plane.videoReady || !galleryStillSrc(plane.media, plane.asset);
   }
 
@@ -444,7 +469,7 @@ export class GalleryStage {
     const bottom = this.project(cx, box.bottom, bend);
     const middle = this.project(cx, box.top + box.height / 2, bend);
     const width = box.width * middle.scale;
-    return { left: middle.x - width / 2, top: top.y, width, height: bottom.y - top.y };
+    return { left: middle.x - width / 2, top: top.y, width, height: bottom.y - top.y, radius: plane.radius };
   }
 
   setFocus(index: number | null) {
@@ -1010,15 +1035,14 @@ export class GalleryStage {
       /* Entrance: fade and rise, staggered, once the plane has something to show. */
       const canAppear = !plane.held && plane.tone !== null && elapsed >= plane.appearDelay;
       const appearTarget = canAppear ? 1 : 0;
-      plane.appear = reduced ? appearTarget : damp(plane.appear, appearTarget, 6, dt);
-      if (!settled(plane.appear, appearTarget, 0.002)) busy = true;
-      else plane.appear = appearTarget;
+      if (reduced) snapSpring(plane.appear, appearTarget);
+      else if (stepSpring(plane.appear, appearTarget, APPEAR_OMEGA, dt)) busy = true;
       if (!canAppear && !plane.held) busy = true;
-      rect.cy += (1 - plane.appear) * (reduced ? 0 : APPEAR_RISE_PX);
-      plane.alpha = plane.held ? 0 : plane.appear;
+      rect.cy += (1 - plane.appear.x) * plane.rise;
+      plane.alpha = plane.held ? 0 : Math.min(1, plane.appear.x * APPEAR_FADE);
 
       /* What nobody has been waiting for is simply there. */
-      const step = plane.awaited && !reduced ? dt / DISSOLVE_S : 1;
+      const step = plane.awaited && !reduced ? (dt * 1000) / DISSOLVE_MS : 1;
       plane.previewed = plane.previewState === "ready" ? Math.min(1, plane.previewed + step) : 0;
       plane.loaded = this.planeHasRealTexture(plane) ? Math.min(1, plane.loaded + step) : 0;
       if ((plane.previewed > 0 && plane.previewed < 1) || (plane.loaded > 0 && plane.loaded < 1)) busy = true;
@@ -1400,7 +1424,7 @@ export class GalleryStage {
   private manageVideos() {
     const limit = document.hidden || this.covered ? 0 : this.lite ? MAX_PLAYING_VIDEOS_LITE : MAX_PLAYING_VIDEOS;
     const candidates = this.planes
-      .filter((plane) => plane.isVideo && plane.onScreen)
+      .filter((plane) => plane.isVideo && (plane.onScreen || plane.awaitsLanding))
       .filter((plane) => this.focusIndex === null || plane.index === this.focusIndex)
       .sort((a, b) => Math.abs(a.rect.cy - this.height / 2) - Math.abs(b.rect.cy - this.height / 2))
       .slice(0, limit);
@@ -1430,7 +1454,7 @@ export class GalleryStage {
    * together cost no more than one does. Returns whether a picture is still waiting.
    */
   private refreshVideos(now: number, uploading: boolean) {
-    const stale = this.planes.filter((plane) => plane.videoStale && plane.videoTexture && plane.mesh.visible);
+    const stale = this.planes.filter((plane) => plane.videoStale && plane.videoTexture && (plane.mesh.visible || plane.awaitsLanding));
     if (!stale.length) return false;
     const next = stale.reduce((a, b) => (b.videoRefreshedAt < a.videoRefreshedAt ? b : a));
     const risky = this.copyCost > SLOW_COPY_MS || now - next.videoRefreshedAt > CLIP_UNDER_WAY_MS;
@@ -1462,6 +1486,7 @@ export class GalleryStage {
       video.setAttribute("muted", "");
       video.setAttribute("playsinline", "");
       video.src = plane.asset.src;
+      if (plane.videoStart > 0) video.currentTime = plane.videoStart;
       plane.video = video;
       plane.videoTexture = new Texture(this.gl, {
         image: video,
@@ -1475,7 +1500,12 @@ export class GalleryStage {
 
       const onFrame = () => {
         if (plane.video !== video) return;
-        plane.videoStale = true;
+        /* Safari may show the first picture before it gets to where it was told to start. */
+        if (plane.videoReady || video.currentTime >= plane.videoStart - 0.1) {
+          plane.videoStale = true;
+          /* Its card hangs still until it has landed. The clip waits on that same picture, then goes on. */
+          if (plane.awaitsLanding) video.pause();
+        }
         this.invalidate();
         if ("requestVideoFrameCallback" in video) {
           plane.videoFrameHandle = video.requestVideoFrameCallback(onFrame);
@@ -1491,7 +1521,8 @@ export class GalleryStage {
       }
     }
 
-    if (plane.video.paused && !plane.videoBlocked) {
+    const waiting = plane.awaitsLanding && (plane.videoReady || plane.videoStale);
+    if (plane.video.paused && !plane.videoBlocked && !waiting) {
       plane.video.play().catch((error: unknown) => {
         if (error instanceof DOMException && error.name === "NotAllowedError") plane.videoBlocked = true;
       });
@@ -1528,6 +1559,7 @@ export class GalleryStage {
     plane.videoRefreshedAt = 0;
     plane.videoFrameHandle = 0;
     plane.videoBlocked = false;
+    plane.videoStart = 0;
   }
 
   /* ----------------------------------------------------------------------------------------------

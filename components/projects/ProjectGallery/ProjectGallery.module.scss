@@ -114,52 +114,52 @@
 }
 
 .controls {
+  --controls-side: max(env(safe-area-inset-left), env(safe-area-inset-right), var(--content-padding-inline));
   position: fixed;
-  inset-inline: max(env(safe-area-inset-left), var(--content-padding-inline));
-  /* Where the project toolbar was. Slides rather than fades: glass has no blur in a see-through parent. */
-  --controls-inset: calc(env(safe-area-inset-bottom, 0px) + clamp(1.3rem, 3vw, 1.85rem));
-  /* On past the bottom of the viewport, so that in a narrow window these and the project bar, which come and
-     go in the same corners, are never there together. An iPhone also shows the page behind its address bar. */
-  --controls-exit: 3.5rem;
-  bottom: var(--controls-inset);
+  inset-inline: var(--controls-side);
+  /* Where the project toolbar was. */
+  bottom: calc(env(safe-area-inset-bottom, 0px) + clamp(1.3rem, 3vw, 1.85rem));
   /* Nothing in the middle: Safari on an iPhone looks there for a toolbar, and finding one it paints the
      area behind its address bar in one flat colour. */
   display: flex;
   justify-content: space-between;
   gap: 0.35rem;
-  transform: translate3d(0, calc(100% + var(--controls-inset) + var(--controls-exit)), 0);
   visibility: hidden;
   pointer-events: none;
   /* Holding a button on a phone would select its glyph. */
   -webkit-user-select: none;
   user-select: none;
-  transition:
-    transform var(--slide-out-small) var(--slide-out-ease),
-    visibility 0s linear var(--slide-out-small);
+  transition: visibility 0s linear var(--slide-out-small);
 }
 
 .controls[data-visible="true"] {
-  transform: translate3d(0, 0, 0);
   visibility: visible;
-  transition:
-    transform var(--slide-in-small) var(--slide-in-ease) var(--slide-in-wait-small),
-    visibility 0s;
+  transition: visibility 0s;
 }
 
-.controls[data-visible="true"] .controlGroup {
-  pointer-events: auto;
-}
-
+/* Each group comes in from its own side, and leaves that way. They slide rather than fade: glass has no blur
+   in a see-through parent. */
 .controlGroup {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
   cursor: default;
+  translate: calc(100% + var(--controls-side) + 1rem) 0;
+  transition: translate var(--slide-out-small) var(--slide-out-ease);
+}
+
+.controlGroup:first-child {
+  translate: calc(-100% - var(--controls-side) - 1rem) 0;
+}
+
+.controls[data-visible="true"] .controlGroup {
+  pointer-events: auto;
+  translate: 0 0;
+  transition: translate var(--slide-in-small) var(--slide-in-ease) var(--slide-in-wait-small);
 }
 
 .controlButton {
   --control-glass: color-mix(in srgb, var(--bg-color) var(--project-glass), transparent);
-  --control-line: var(--project-control-line);
   --glyph-lean: none;
   --glyph-push: none;
   appearance: none;
@@ -208,26 +208,11 @@
   --glyph-push: scale(0.65);
 }
 
-/* The sizes that go with the project bar's earlier layout, on previews. */
-:global(html[data-trylayout="was"]) .controlButton {
-  width: auto;
-  height: auto;
-  min-width: 2.5rem;
-  min-height: 2.5rem;
-  padding: 0 0.55rem;
-
-  @media (pointer: coarse) {
-    min-width: 2.75rem;
-    min-height: 2.75rem;
-  }
-}
-
 /* A real sibling layer keeps Chromium blur and glyph blending independent. */
 .controlGlass {
   position: absolute;
   z-index: 3;
   inset: 0;
-  border: 1px solid var(--control-line);
   border-radius: inherit;
   corner-shape: squircle;
   background: var(--control-glass);
@@ -236,8 +221,7 @@
   pointer-events: none;
   transition:
     transform 220ms var(--ease-out),
-    background 160ms var(--ease-out),
-    border-color 160ms var(--ease-out);
+    background 160ms var(--ease-out);
 }
 
 /* Keep the visible control compact while preserving a 44px touch target. */
@@ -262,7 +246,6 @@
 /* Picked out, it turns nearly solid. Clearer glass would let a dark picture swallow the glyph. */
 @mixin control-lit {
   --control-glass: color-mix(in srgb, color-mix(in srgb, var(--fg-color) 9%, var(--bg-color)) 96%, transparent);
-  --control-line: var(--project-control-line-lit);
 
   .controlGlyph {
     transform: var(--glyph-lean);
@@ -432,17 +415,17 @@
   .focusLayer {
     inset-block: 0.75rem;
   }
-
-  .controls {
-    --controls-exit: 6.5rem;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .controls,
   .position,
   .backButton {
     transform: none;
+  }
+
+  .controls .controlGroup {
+    translate: none;
+    transition: none;
   }
 
   .controls,

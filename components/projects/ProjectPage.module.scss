@@ -78,6 +78,38 @@
   height: 100%;
   align-items: end;
   gap: var(--toolbar-track-gap);
+  --part-move: var(--slide-in) var(--slide-in-ease) var(--slide-in-wait);
+}
+
+/* Making way for the overview or an opened picture, the bar comes apart: Previous leaves to the left, Next to
+   the right and the title down. `globals.scss` moves the bar itself, once they are gone. */
+@media (prefers-reduced-motion: no-preference) {
+  .navButton,
+  .toolbarCore {
+    translate: 0 0;
+  }
+
+  :global(html:is(.is-gallery-focus, .is-overlay-toolbar-out)) {
+    .toolbarTrack {
+      --part-move: var(--slide-out) var(--slide-out-ease);
+    }
+
+    .previousButton {
+      translate: calc(-50vw - 1rem) 0;
+    }
+
+    .nextButton {
+      translate: calc(50vw + 1rem) 0;
+    }
+  }
+
+  :global(html.is-gallery-focus) .toolbarCore {
+    translate: 0 var(--gallery-toolbar-exit-y, 100vh);
+  }
+
+  :global(html.is-overlay-toolbar-out) .toolbarCore {
+    translate: 0 var(--overlay-toolbar-exit-y, 100%);
+  }
 }
 
 .toolbarCore {
@@ -90,19 +122,15 @@
   pointer-events: auto;
   --toolbar-motion-duration: var(--toolbar-motion-collapse);
   --toolbar-ease: var(--toolbar-collapse-ease);
-  transition: height var(--toolbar-motion-duration) var(--toolbar-ease);
-  transition-delay: 0ms;
+  transition:
+    translate var(--part-move),
+    height var(--toolbar-motion-duration) var(--toolbar-ease);
 }
 
 .toolbarCore[data-expanded="true"] {
   height: var(--toolbar-preview-height);
   --toolbar-motion-duration: var(--toolbar-motion-expand);
   --toolbar-ease: var(--toolbar-expand-ease);
-  transition-delay: 0ms;
-}
-
-.toolbarCore:not([data-expanded="true"]) {
-  transition-delay: var(--toolbar-collapse-delay, 0ms);
 }
 
 /*
@@ -137,7 +165,6 @@
   min-height: var(--toolbar-block-height);
   padding: var(--toolbar-panel-p-block-collapsed) var(--toolbar-panel-p-inline)
     var(--toolbar-panel-p-block-collapsed);
-  border: 1px solid var(--project-line);
   corner-shape: squircle;
   border-radius: var(--project-toolbar-panel-radius);
   background: color-mix(in srgb, var(--bg-color) var(--project-glass), transparent);
@@ -146,8 +173,6 @@
   backdrop-filter: var(--project-glass-filter);
   transition:
     background var(--toolbar-motion-duration, 380ms)
-      var(--toolbar-ease, var(--ease-out-strong)),
-    border-color var(--toolbar-motion-duration, 380ms)
       var(--toolbar-ease, var(--ease-out-strong)),
     box-shadow var(--toolbar-motion-duration, 380ms)
       var(--toolbar-ease, var(--ease-out-strong)),
@@ -160,7 +185,6 @@
   padding: var(--toolbar-panel-p-block-open) var(--toolbar-panel-p-inline)
     var(--toolbar-panel-p-bottom-open);
   transition-delay: 0ms;
-  border-color: var(--project-line-lit);
   background: color-mix(in srgb, var(--bg-color) var(--project-glass-open), transparent);
   box-shadow: var(--project-toolbar-panel-highlight-strong);
 }
@@ -174,8 +198,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   flex: 1 1 auto;
   min-height: calc(
-    var(--toolbar-block-height) - 2 * var(--toolbar-panel-p-block-collapsed) -
-      0.125rem
+    var(--toolbar-block-height) - 2 * var(--toolbar-panel-p-block-collapsed)
   );
   align-content: center;
   align-items: center;
@@ -225,7 +248,7 @@
   margin-right: -0.2rem;
   width: var(--toolbar-expand-toggle);
   height: var(--toolbar-expand-toggle);
-  border: 1px solid var(--project-line);
+  border: 0;
   border-radius: var(--project-toolbar-toggle-radius);
   padding: 0;
   background: color-mix(in srgb, var(--bg-color) 40%, transparent);
@@ -234,8 +257,6 @@
   place-items: center;
   transition:
     background var(--toolbar-motion-duration, 380ms)
-      var(--toolbar-ease, var(--ease-out-strong)),
-    border-color var(--toolbar-motion-duration, 380ms)
       var(--toolbar-ease, var(--ease-out-strong)),
     transform 180ms var(--ease-out-strong);
 }
@@ -261,7 +282,6 @@
 
 @mixin expand-toggle-lit {
   background: color-mix(in srgb, var(--bg-color) 80%, transparent);
-  border-color: var(--project-line-lit);
 }
 
 /* A tap leaves a phone "hovering" over what it hit, so the button would stay lit. */
@@ -550,7 +570,7 @@ button.toolbarAction {
   min-height: var(--toolbar-block-height);
   align-self: end;
   padding: 0;
-  border: 1px solid transparent;
+  border: 0;
   /* Chromium isolates descendants under a non-round corner shape. */
   corner-shape: round;
   border-radius: var(--project-toolbar-panel-radius);
@@ -567,6 +587,7 @@ button.toolbarAction {
   letter-spacing: -0.015em;
   text-transform: uppercase;
   transition:
+    translate var(--part-move),
     box-shadow 280ms var(--ease-reveal),
     transform 150ms var(--ease-out);
 }
@@ -575,8 +596,7 @@ button.toolbarAction {
 .navGlass {
   position: absolute;
   z-index: -2;
-  inset: -1px;
-  border: 1px solid var(--project-line);
+  inset: 0;
   border-radius: inherit;
   corner-shape: squircle;
   background: color-mix(in srgb, var(--bg-color) var(--project-glass), transparent);
@@ -586,7 +606,6 @@ button.toolbarAction {
   pointer-events: none;
   transition:
     background 220ms var(--ease-out),
-    border-color 220ms var(--ease-out),
     box-shadow 280ms var(--ease-reveal);
 }
 
@@ -599,7 +618,6 @@ button.toolbarAction {
 
   .navGlass {
     background: color-mix(in srgb, var(--bg-color) var(--project-glass-lit), transparent);
-    border-color: var(--project-line-lit);
     box-shadow: var(--project-toolbar-panel-highlight-strong);
   }
 }
@@ -631,73 +649,22 @@ button.toolbarAction {
   box-shadow: var(--project-toolbar-panel-shadow-strong);
 }
 
-/* A red light running round the border takes the place of the line. */
 .navButton[data-pending="true"] .navGlass {
   background: color-mix(in srgb, var(--bg-color) var(--project-glass-lit), transparent);
-  border-color: transparent;
   box-shadow: var(--project-toolbar-panel-highlight-strong);
 }
 
-@property --nav-pending-angle {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-
-@keyframes nav-pending-spin {
-  to {
-    --nav-pending-angle: 360deg;
-  }
-}
-
-/* The same box and corners as the glass. */
+/* While the next page is on its way, a thin line runs round the edge of the glass. Only a transform moves, so
+   it keeps going while that page is being put together. */
 .navWait {
   position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  corner-shape: squircle;
-  pointer-events: none;
-}
-
-.navWait::before,
-.navWait::after {
-  content: "";
-  position: absolute;
-  border-radius: inherit;
-  corner-shape: squircle;
-  animation: nav-pending-spin 1.05s linear infinite;
-}
-
-.navWait::after {
-  z-index: -1;
-  inset: -0.45rem;
-  background: conic-gradient(
-    from var(--nav-pending-angle),
-    transparent 0deg,
-    transparent 250deg,
-    color-mix(in srgb, var(--signal-color) 0%, transparent) 290deg,
-    color-mix(in srgb, var(--signal-color) 72%, transparent) 338deg,
-    transparent 360deg
-  );
-  filter: blur(11px);
-  opacity: 0.8;
-}
-
-.navWait::before {
-  z-index: 1;
-  box-sizing: border-box;
   inset: 0;
-  padding: 1.5px;
-  background: conic-gradient(
-    from var(--nav-pending-angle),
-    color-mix(in srgb, var(--signal-color) 18%, transparent) 0deg,
-    transparent 70deg,
-    transparent 230deg,
-    color-mix(in srgb, var(--signal-color) 0%, transparent) 270deg,
-    var(--signal-color) 328deg,
-    #ff9a9a 348deg,
-    var(--signal-color) 360deg
-  );
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 1px;
+  border-radius: inherit;
+  corner-shape: squircle;
+  background: color-mix(in srgb, var(--fg-color) 14%, transparent);
   -webkit-mask:
     linear-gradient(#000 0 0) content-box,
     linear-gradient(#000 0 0);
@@ -706,12 +673,34 @@ button.toolbarAction {
     linear-gradient(#000 0 0) content-box,
     linear-gradient(#000 0 0);
   mask-composite: exclude;
+  pointer-events: none;
+}
+
+.navWait::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 150%;
+  aspect-ratio: 1;
+  background: conic-gradient(transparent 200deg, var(--fg-color) 350deg, transparent 360deg);
+  transform: translate(-50%, -50%);
+  animation: nav-wait-turn 1.2s linear infinite;
+}
+
+@keyframes nav-wait-turn {
+  /* Spelled out: without it Safari sees no difference between the start and a full turn. */
+  from {
+    transform: translate(-50%, -50%) rotate(0turn);
+  }
+
+  to {
+    transform: translate(-50%, -50%) rotate(1turn);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .navWait::before,
-  .navWait::after {
-    --nav-pending-angle: 210deg;
+  .navWait::before {
     animation: none;
   }
 }
@@ -804,93 +793,5 @@ button.toolbarAction {
 
   .toolbarCopy h1 {
     font-size: 0.66rem;
-  }
-}
-
-/* The layout before this one, as a choice on previews: three equal parts, on a phone in two rows. */
-:global(html[data-trylayout="was"]) {
-  .toolbarShell {
-    --toolbar-track-gap: 0.55rem;
-    --toolbar-block-height: clamp(3.35rem, 5.8vw, 3.95rem);
-    --toolbar-preview-height: clamp(10.75rem, 15.25vw, 12.75rem);
-    --toolbar-panel-p-inline: clamp(1rem, 1.9vw, 1.38rem);
-    --toolbar-panel-p-block-collapsed: 0.55rem;
-    --toolbar-panel-p-block-open: clamp(1.08rem, 2.05vw, 1.28rem);
-    --toolbar-panel-p-bottom-open: clamp(1.02rem, 1.95vw, 1.2rem);
-    --toolbar-expand-toggle: clamp(2rem, 4.2vw, 2.28rem);
-    width: min(58rem, 100%);
-  }
-
-  .toolbarTrack {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .navButton {
-    justify-content: flex-start;
-    padding: 0.55rem 0.72rem;
-  }
-
-  .expandToggle {
-    margin-right: 0;
-  }
-
-  .expandGlyph {
-    width: 0.82rem;
-    height: 0.82rem;
-  }
-
-  .toolbarActions {
-    padding-top: 0.95rem;
-  }
-
-  @media (max-width: 48rem) {
-    .page {
-      --page-pad-bottom: clamp(7rem, 17vh, 9rem);
-    }
-
-    .toolbarShell {
-      --toolbar-track-gap: 0.4rem;
-      --toolbar-panel-p-inline: clamp(0.82rem, 3.4vw, 1.05rem);
-      --toolbar-panel-p-block-collapsed: 0.58rem;
-      --toolbar-panel-p-block-open: clamp(0.88rem, 2.6vw, 1rem);
-      --toolbar-panel-p-bottom-open: clamp(0.8rem, 2.4vw, 0.95rem);
-      --toolbar-expand-toggle: clamp(2.05rem, 5vw, 2.35rem);
-      width: calc(100% - 2 * var(--toolbar-track-gap));
-      height: calc(var(--toolbar-preview-height) + var(--toolbar-block-height) + var(--toolbar-track-gap));
-    }
-
-    .toolbarTrack {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      grid-template-areas:
-        "panel panel"
-        "prev next";
-      /* Fixed rows: the upper one has room for the opened panel, which grows upwards, not down over the buttons. */
-      grid-template-rows: var(--toolbar-preview-height) var(--toolbar-block-height);
-      align-items: stretch;
-    }
-
-    .previousButton,
-    .nextButton {
-      font-size: 0.68rem;
-    }
-
-    .toolbarCopy h1 {
-      font-size: 0.8rem;
-    }
-  }
-
-  @media (max-width: 30rem) {
-    .toolbarShell {
-      --toolbar-track-gap: 0.45rem;
-    }
-
-    .navButton {
-      padding-inline: 0.68rem;
-    }
-
-    .previousButton,
-    .nextButton {
-      font-size: 0.65rem;
-    }
   }
 }

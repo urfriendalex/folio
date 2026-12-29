@@ -24,6 +24,7 @@ import {
   takeGalleryFlight,
   type GalleryFlight,
 } from "@/lib/gallery/flight";
+import { DISSOLVE_ANIMATION } from "@/lib/mediaDissolve";
 import { clamp } from "@/lib/gallery/physics";
 import type { GalleryItemStage, GalleryStage, GalleryViewState } from "@/lib/gallery/stage";
 import { SwipeReader } from "@/lib/gallery/swipeReader";
@@ -160,9 +161,11 @@ function nextFrame() {
   return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 }
 
-/** Wait until the element has finished fading, along with everything in it. */
+/** Wait until the element has finished coming in, along with everything in it. */
 function fadesDone(element: HTMLElement) {
-  const fades = element.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSTransition);
+  const fades = element
+    .getAnimations({ subtree: true })
+    .filter((animation) => animation instanceof CSSTransition || animation.id === DISSOLVE_ANIMATION);
   return Promise.allSettled(fades.map((fade) => fade.finished));
 }
 
@@ -270,7 +273,7 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
 
         stageRef.current = stage;
         const flight = flightRef.current;
-        stage.attach(items, { mobile, reducedMotion });
+        stage.attach(items, { mobile, reducedMotion, flight: flight ? { clip: flight.clip } : undefined });
         setMode("gl");
 
         /* The page shows the first item until the stage can. Once visitors have seen the picture itself, it
@@ -310,11 +313,16 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
             dismissGhost(flight);
             flightRef.current = null;
             setFlightActive(false);
+            stage.letOthersIn();
             void handOver(true);
             return;
           }
-          flyGhostTo(flight, target)
+          const letOthersIn = () => {
+            if (!cancelled) stage.letOthersIn();
+          };
+          flyGhostTo(flight, target, letOthersIn)
             .then(async () => {
+              letOthersIn();
               const started = performance.now();
               while (!cancelled && !stage.isItemReady(0) && performance.now() - started < FLIGHT_TEXTURE_WAIT_MS) {
                 await new Promise((resolve) => window.setTimeout(resolve, 50));

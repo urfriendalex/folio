@@ -28,49 +28,30 @@
   inset: 0;
 }
 
-.placeholder {
+/* What stands in for the media until it can be shown: a 4×4 PNG of its colours stretched to the box. There
+   from the first paint, with no request. */
+.tone,
+.dissolve {
   position: absolute;
-  inset: 0;
   z-index: 2;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
-/* Blurred colour preview under the loading grid: a 4×4 PNG stretched to the box and softened with a
-   static blur, scaled past the edges so the blur doesn't darken them. It never animates (a fading
-   blur would re-rasterise every frame): the revealed media fades in over it, then it is dropped.
-   Visible from the first paint with no request. */
 .tone {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
   background-repeat: no-repeat;
   background-size: 100% 100%;
-  filter: blur(28px) saturate(1.1);
-  transform: scale(1.18);
-  opacity: 0.9;
 }
 
 .root[data-revealed="true"] .tone {
   visibility: hidden;
-  transition: visibility 0s linear var(--project-media-view-fade-duration, 520ms);
 }
 
-/* `view` reveal: the media stays fully hidden behind the grid until it's decoded and on screen, then
-   the grid fades out while the frame fades in with a slight settle — never a half-loaded state. */
-.root[data-reveal="view"] {
-  --project-media-grid-fade-duration: 420ms;
-}
-
-.root[data-reveal="view"] .frame {
-  opacity: 0;
-  transform: scale(1.02);
-  transition:
-    opacity var(--project-media-view-fade-duration, 520ms) var(--ease-out),
-    transform 900ms var(--ease-reveal);
-}
-
-.root[data-reveal="view"][data-revealed="true"] .frame {
-  opacity: 1;
-  transform: none;
+/* One pixel for every cell, see `lib/mediaDissolve.ts`. */
+.dissolve {
+  image-rendering: pixelated;
 }
 
 .layer,
@@ -116,6 +97,11 @@
   transition: opacity var(--project-media-video-fade-duration) var(--ease-out);
 }
 
+/* With no poster to fade over, the clip is there at once, below what stood in for it. */
+.posterLayer[data-loaded="false"] + .videoLayer {
+  transition: none;
+}
+
 /* Once a real frame is painted, keep it visible while playback pauses outside the viewport. */
 .root[data-video-ready="true"] .videoLayer {
   opacity: 1;
@@ -132,19 +118,9 @@
   transition: none;
 }
 
-.root[data-reveal="instant"] .placeholder {
-  transition: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .videoLayer,
-  .root[data-video-ready="true"] .posterLayer,
-  .root[data-revealed="true"] .tone,
-  .root[data-reveal="view"] .frame {
+  .root[data-video-ready="true"] .posterLayer {
     transition: none;
-  }
-
-  .root[data-reveal="view"] .frame {
-    transform: none;
   }
 }

@@ -1,3 +1,5 @@
+import { DISSOLVE_COLUMNS } from "@/lib/mediaDissolve";
+
 /**
  * One program draws every gallery plane. Planes are laid out in CSS pixels (y down, from the top of
  * the viewport), then curled away at the top and bottom of the screen (`curl.ts` has the same maths).
@@ -85,7 +87,7 @@ float hash(vec2 p) {
   return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
 }
 
-/* The cells flip one by one while progress goes from 0 to 1. */
+/* The cells flip one by one while progress goes from 0 to 1 (mediaDissolve.ts does it for the page). */
 float dissolve(float noise, float progress) {
   return smoothstep(noise - 0.2, noise + 0.2, progress * 1.4 - 0.2);
 }
@@ -98,7 +100,7 @@ void main() {
   /* Until the picture is there: its 4x4 tone, then its small copy. Each comes in over the one before in
      coarse cells, so nothing pops in. */
   if (uLoaded < 1.0) {
-    float noise = hash(floor(vUv * vec2(24.0, 24.0 * uPlane.y / max(uPlane.x, 1.0))));
+    float noise = hash(floor(vUv * ${DISSOLVE_COLUMNS}.0 * vec2(1.0, uPlane.y / max(uPlane.x, 1.0))));
     vec3 stand = mix(texture2D(tTone, uv).rgb, texture2D(tPreview, uv).rgb, dissolve(noise, uPreview));
     color = mix(stand, color, dissolve(noise, uLoaded));
   }

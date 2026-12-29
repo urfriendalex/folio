@@ -55,7 +55,6 @@ function releaseToolbar() {
   document.documentElement.classList.remove("is-overlay-toolbar-fixed");
   toolbar?.style.removeProperty("--overlay-toolbar-rest-y");
   toolbar?.style.removeProperty("--overlay-toolbar-exit-y");
-  toolbar?.removeAttribute("data-overlay-toolbar-detached");
   toolbarPlaceholder?.remove();
   toolbarPlaceholder = null;
   if (toolbar) {
@@ -90,7 +89,6 @@ function pinToolbar() {
     const fixedRect = toolbar.getBoundingClientRect();
     const restOffset = originalRect.top - fixedRect.top;
     const detached = Math.abs(restOffset) >= 2;
-    toolbar.dataset.overlayToolbarDetached = String(detached);
     toolbar.style.setProperty("--overlay-toolbar-rest-y", `${restOffset}px`);
     const distanceAbove = Math.max(16, originalRect.bottom + 32);
     const distanceBelow = Math.max(16, window.innerHeight - originalRect.top + 32);

@@ -48,8 +48,8 @@
   --slide-out: 460ms;
   --slide-out-small: 360ms;
   --slide-in-ease: var(--ease-settle);
-  --slide-in: 620ms;
-  --slide-in-small: 560ms;
+  --slide-in: 580ms;
+  --slide-in-small: 540ms;
   --slide-in-wait: 40ms;
   --slide-in-wait-small: 90ms;
   --slide-fade: 260ms;
@@ -67,8 +67,6 @@
   --reveal-rise: 0.75rem; /* scroll-reveal travel; small, never from far away */
 
   --project-media-video-fade-duration: 200ms;
-  --project-media-grid-fade-duration: 260ms;
-  --project-media-grid-trail-duration: 640ms;
   --font-body-stack: var(--font-body), "Avenir Next", "Segoe UI", sans-serif;
   --font-mono-stack: var(--font-geist-mono), "SFMono-Regular", "Menlo", "Consolas", monospace;
   --font-pixel-stack: var(--font-geist-pixel-grid), monospace;
@@ -113,11 +111,7 @@
   --tracking-tight-lg: -0.08em;
   --blur-glass-md: 10px;
   /* Shared with lib/gpuWarmup.ts, which pre-compiles this effect behind the preloader. */
-  --explore-cue-frost: var(--project-glass-filter);
-  /* The project bar's glass, so that it is light in the light theme and dark in the dark one. */
-  --explore-cue-tint: color-mix(in srgb, var(--bg-color) var(--project-glass), transparent);
-  --explore-cue-word: var(--fg-color);
-  --explore-cue-ink: normal; /* blend mode of the word */
+  --explore-cue-frost: blur(var(--blur-glass-md)) saturate(120%);
   --blur-glass-lg: 16px;
   --shadow-glass-sm: 0 0.5rem 1.3rem rgb(0 0 0 / 0.04);
   --shadow-glass-md: 0 0.85rem 2rem rgb(16 16 16 / 0.08);
@@ -169,10 +163,6 @@
   --project-glass-open: 82%; /* the opened bar, which holds small grey text */
   --project-glass-spent: 34%;
   --project-glass-filter: blur(24px) saturate(200%);
-  --project-line: transparent;
-  --project-line-lit: transparent;
-  --project-control-line: var(--project-line);
-  --project-control-line-lit: var(--project-line-lit);
   /* Shared rail geometry for the project view glyphs and mobile hero ASCII. */
   --project-view-button-frame-width: 2.6rem;
   --project-view-glyph-rail-inset: 0.65rem;
@@ -684,10 +674,17 @@ html:has([data-archive-experience="true"]).is-overlay-open [data-app-navbar="tru
 /*
  * Keep the project toolbar composited while an overlay is open. Moving the existing glass surface
  * below the viewport avoids rebuilding its backdrop blur when the overlay closes.
+ * What is seen to move are its parts (`ProjectPage.module.scss`): the bar itself jumps once they are gone, and
+ * before they come back. It takes as long as they do, because the overlay lets go of the bar when that is over.
  */
 html [data-overlay-toolbar-slide="true"] {
   will-change: transform;
-  transition: transform var(--slide-in) var(--slide-in-ease) var(--slide-in-wait);
+  transition: transform calc(var(--slide-in-wait) + var(--slide-in)) steps(1, jump-start);
+}
+
+/* Off to the side is not further to scroll. */
+[data-app-main="true"]:has([data-overlay-toolbar-slide="true"]) {
+  overflow-x: clip;
 }
 
 html.is-overlay-toolbar-fixed [data-overlay-toolbar-slide="true"] {
@@ -702,7 +699,7 @@ html.is-overlay-toolbar-fixed [data-overlay-toolbar-slide="true"] {
 
 html.is-overlay-toolbar-out [data-overlay-toolbar-slide="true"] {
   transform: translate3d(0, calc(var(--overlay-toolbar-rest-y, 0px) + var(--overlay-toolbar-exit-y, 100%)), 0);
-  transition: transform var(--slide-out) var(--slide-out-ease);
+  transition: transform var(--slide-out) steps(1, jump-end);
 }
 
 /* An opened gallery item: the page stays in place, so sliding out of view is all there is to do. */
@@ -717,27 +714,16 @@ html.is-gallery-focus [data-app-navbar="true"] {
 
 html.is-gallery-focus [data-overlay-toolbar-slide="true"] {
   transform: translate3d(0, var(--gallery-toolbar-exit-y, 100vh), 0);
-  transition: transform var(--slide-out) var(--slide-out-ease);
-}
-
-/* Return from the nearest edge after the sticky boundary. Keep opacity/filter off
-   the toolbar ancestor so each glass button can still sample the page behind it. */
-html [data-overlay-toolbar-slide="true"][data-overlay-toolbar-detached="true"] {
-  transition: transform var(--slide-in-small) var(--slide-in-ease);
-}
-
-html.is-overlay-toolbar-out [data-overlay-toolbar-slide="true"][data-overlay-toolbar-detached="true"] {
-  transition: transform var(--slide-out-small) var(--slide-out-ease);
+  transition: transform var(--slide-out) steps(1, jump-end);
 }
 
 @media (prefers-reduced-motion: reduce) {
   html [data-overlay-toolbar-slide="true"],
-  html [data-overlay-toolbar-slide="true"][data-overlay-toolbar-detached="true"] {
+  html:is(.is-overlay-toolbar-out, .is-gallery-focus) [data-overlay-toolbar-slide="true"] {
     transition: transform 85ms;
   }
 
-  html.is-overlay-toolbar-out [data-overlay-toolbar-slide="true"],
-  html.is-overlay-toolbar-out [data-overlay-toolbar-slide="true"][data-overlay-toolbar-detached="true"] {
+  html.is-overlay-toolbar-out [data-overlay-toolbar-slide="true"] {
     transform: translate3d(0, var(--overlay-toolbar-rest-y, 0px), 0);
   }
 }

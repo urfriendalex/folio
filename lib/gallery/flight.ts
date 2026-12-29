@@ -12,8 +12,13 @@ export const GALLERY_FLIGHT_CLASS = "gallery-flight";
 const PAGE_FADING_CLASS = "page-fading";
 const GHOST_Z_INDEX = "30";
 const FLIGHT_TIMEOUT_MS = 4000;
-const FLIGHT_DURATION_MS = 900;
+/** For a card that hardly has to move (a phone's is as wide as the item) and for one that crosses the screen. */
+const FLIGHT_DURATION_MS = { near: 520, far: 900 };
+/** A flight this long, as a share of the longer side of the screen, takes the full time. */
+const FAR_FLIGHT = 0.3;
 const FLIGHT_EASE = "cubic-bezier(0.65, 0, 0.15, 1)";
+/** By this share of its time the card is within a few percent of its place: what comes next can start. */
+const SETTLING_AT = 0.66;
 const GHOST_FADE_MS = 220;
 
 export type GalleryFlight = {
@@ -22,7 +27,11 @@ export type GalleryFlight = {
   canvas: HTMLCanvasElement;
   rect: DOMRect;
   radius: number;
+  /** The clip the card was playing, and where it had got to. */
+  clip: GalleryClip | null;
 };
+
+export type GalleryClip = { src: string; time: number };
 
 type ViewportRect = { left: number; top: number; width: number; height: number };
 
@@ -127,7 +136,8 @@ export function startGalleryFlight(slug: string, source: HTMLElement | null) {
   document.body.appendChild(ghost);
   document.documentElement.classList.add(GALLERY_FLIGHT_CLASS);
 
-  pending = { slug, ghost, canvas, rect, radius };
+  const clip = media instanceof HTMLVideoElement ? { src: new URL(media.currentSrc).pathname, time: media.currentTime } : null;
+  pending = { slug, ghost, canvas, rect, radius, clip };
   window.clearTimeout(pendingTimer);
   pendingTimer = window.setTimeout(cancelGalleryFlight, FLIGHT_TIMEOUT_MS);
 }
@@ -167,9 +177,14 @@ export function returnGalleryFlight(flight: GalleryFlight) {
 /**
  * Lands the ghost on `target` (the first gallery item's rest rect). The ghost is re-laid out once as
  * the box that covers `target` at the card's aspect, so the move is a uniform scale and the crop to
- * the target's aspect is a clip; the frame is never stretched.
+ * the target's aspect is a clip; the frame is never stretched. `onSettling` is called when it has all but
+ * arrived.
  */
-export function flyGhostTo(flight: GalleryFlight, target: ViewportRect): Promise<void> {
+export function flyGhostTo(
+  flight: GalleryFlight,
+  target: ViewportRect & { radius: number },
+  onSettling: () => void,
+): Promise<void> {
   const { ghost, rect, radius } = flight;
   const sourceAspect = rect.width / Math.max(1, rect.height);
   const targetAspect = target.width / Math.max(1, target.height);
@@ -192,15 +207,26 @@ export function flyGhostTo(flight: GalleryFlight, target: ViewportRect): Promise
     borderRadius: "0px",
   });
 
+  const travel = Math.max(
+    Math.abs(target.left - rect.left),
+    Math.abs(target.top - rect.top),
+    Math.abs(target.left + target.width - rect.right),
+    Math.abs(target.top + target.height - rect.bottom),
+  );
+  const far = Math.min(1, travel / (Math.max(window.innerWidth, window.innerHeight) * FAR_FLIGHT));
+  const duration = FLIGHT_DURATION_MS.near + (FLIGHT_DURATION_MS.far - FLIGHT_DURATION_MS.near) * far;
+
   const from = `translate(${rect.left - coverLeft}px, ${rect.top - coverTop}px) scale(${startScale})`;
   const startRadius = radius / Math.max(0.01, startScale);
   const animation = ghost.animate(
     [
       { transform: from, clipPath: `inset(0px 0px 0px 0px round ${startRadius}px)` },
-      { transform: "translate(0px, 0px) scale(1)", clipPath: `inset(${insetY}px ${insetX}px ${insetY}px ${insetX}px round 0px)` },
+      { transform: "translate(0px, 0px) scale(1)", clipPath: `inset(${insetY}px ${insetX}px ${insetY}px ${insetX}px round ${target.radius}px)` },
     ],
-    { duration: FLIGHT_DURATION_MS, easing: FLIGHT_EASE, fill: "forwards" },
+    { duration, easing: FLIGHT_EASE, fill: "forwards" },
   );
+  /* From when it really sets off, which a page still being put together can delay. */
+  void animation.ready.then(() => window.setTimeout(onSettling, duration * SETTLING_AT)).catch(() => undefined);
   return animation.finished.then(() => undefined).catch(() => undefined);
 }
 

@@ -16,7 +16,6 @@ import { usePretextLines } from "@/components/motion/shared/usePretextLines";
 import { Overlay } from "@/components/ui/Overlay/Overlay";
 import { ProjectFullInfoOverlay } from "@/components/projects/ProjectFullInfoOverlay";
 import { ProjectGallery } from "@/components/projects/ProjectGallery/ProjectGallery";
-import { ProjectLookPicker } from "@/components/projects/ProjectLookPicker";
 import type { ProjectEntry, ProjectSiblingLink } from "@/content/projects/types";
 import { warmRoutes } from "@/lib/routeWarmup";
 import { useClientMounted } from "@/lib/useClientMounted";
@@ -67,15 +66,12 @@ type ProjectPageProps = {
   nextProject: ProjectSiblingLink;
   previousProject: ProjectSiblingLink;
   project: ProjectEntry;
-  /** Preview deployments: offer the looks that are being tried. */
-  lookPicker?: boolean;
 };
 
 export function ProjectPage({
   nextProject,
   previousProject,
   project,
-  lookPicker = false,
 }: ProjectPageProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -218,7 +214,6 @@ export function ProjectPage({
   const [pendingDirection, setPendingDirection] =
     useState<ProjectNavDirection | null>(null);
   const [showNavPending, setShowNavPending] = useState(false);
-  const [loadingShown, setLoadingShown] = useState(false);
   const [visitUnderlineReady, setVisitUnderlineReady] = useState(false);
   const [overviewUnderlineReady, setOverviewUnderlineReady] = useState(false);
   const toolbarUnderlineTimersRef = useRef<number[]>([]);
@@ -387,7 +382,7 @@ export function ProjectPage({
         : null;
 
   const isPending = (direction: ProjectNavDirection) =>
-    loadingShown || (showNavPending && pendingDirection === direction);
+    showNavPending && pendingDirection === direction;
 
   return (
     <article
@@ -414,7 +409,6 @@ export function ProjectPage({
         <ProjectFullInfoOverlay project={project} contentVisible={overviewContentVisible} />
       </Overlay>
       <ProjectGallery project={project} />
-      {lookPicker && hasMounted ? <ProjectLookPicker loading={loadingShown} onLoadingChange={setLoadingShown} /> : null}
 
       <div
         className={styles.toolbarShell}
@@ -436,7 +430,7 @@ export function ProjectPage({
             }}
           >
             <span className={styles.navGlass} aria-hidden="true" />
-            {isPending("previous") ? <span className={styles.navWait} data-nav-wait aria-hidden="true" /> : null}
+            {isPending("previous") ? <span className={styles.navWait} aria-hidden="true" /> : null}
             <span>Previous</span>
           </a>
 
@@ -558,7 +552,7 @@ export function ProjectPage({
             }}
           >
             <span className={styles.navGlass} aria-hidden="true" />
-            {isPending("next") ? <span className={styles.navWait} data-nav-wait aria-hidden="true" /> : null}
+            {isPending("next") ? <span className={styles.navWait} aria-hidden="true" /> : null}
             <span>Next</span>
           </a>
         </div>

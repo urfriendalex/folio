@@ -5,6 +5,7 @@ import { usePreloaderComplete } from "@/lib/preloaderComplete";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -13,12 +14,8 @@ import {
   type RefObject,
 } from "react";
 import type { ProjectMediaAsset, ProjectMediaSlot } from "@/content/projects/types";
-import { ProjectMediaPlaceholderGrid } from "@/components/media/ProjectMediaPlaceholderGrid";
-import {
-  PROJECT_MEDIA_MOBILE_QUERY,
-  projectMediaPlaceholderGridForAsset,
-  type ProjectMediaPlaceholderGrid as ProjectMediaPlaceholderGridShape,
-} from "@/lib/projectMedia";
+import { dissolveTone, prepareDissolve } from "@/lib/mediaDissolve";
+import { PROJECT_MEDIA_MOBILE_QUERY } from "@/lib/projectMedia";
 import { subscribeVideoHold, videoHoldServerSnapshot, videoHoldSnapshot } from "@/lib/routeWarmup";
 import styles from "./ProjectMedia.module.scss";
 
@@ -31,13 +28,11 @@ type ProjectMediaProps = {
   fill?: boolean;
   fit?: "cover" | "contain";
   loading?: "eager" | "lazy";
-  placeholderGrid?: ProjectMediaPlaceholderGridShape;
-  placeholderClassName?: string;
   /** Forwards to `next/image` `preload` on the LCP candidate (first tile / hero). */
   imagePreload?: boolean;
-  /** `instant` skips the load fade — used for hover/scroll previews that must cut.
-      `view` keeps the loading grid (over the tone preview) until the asset is decoded *and* on screen,
-      then crossfades it out while the media fades in — never a half-loaded state (project page stills). */
+  /** Until it has loaded a picture is a wash of its own colours, and comes in through them cell by cell.
+      `instant` skips that: hover/scroll previews must cut.
+      `view` also waits for the media to be on screen (project page stills). */
   reveal?: "fade" | "instant" | "view";
   /** How much of the clip is fetched before it has been on screen. `auto` (default): all of it.
       `whenSeen`: only its opening (`preload="metadata"`) until the media has actually been in view;
@@ -276,13 +271,11 @@ function hasLoadedProjectMediaSource(...sources: Array<string | null | undefined
 type ProjectMediaInnerProps = Omit<ProjectMediaProps, "media"> & {
   media: ProjectMediaSlot;
   activeAsset: ProjectMediaAsset;
-  placeholderGrid: ProjectMediaPlaceholderGridShape;
 };
 
 function ProjectMediaInner({
   media,
   activeAsset,
-  placeholderGrid,
   alt,
   className,
   sizes = "auto",
@@ -294,7 +287,6 @@ function ProjectMediaInner({
   videoPreload = "auto",
   holdVideo = false,
   videoDelayMs = 0,
-  placeholderClassName,
 }: ProjectMediaInnerProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -387,6 +379,17 @@ function ProjectMediaInner({
   const placeholderVisible = viewReveal
     ? !(ready && (readyOnMount || reducedMotion || viewRevealSeen))
     : !ready;
+  const revealed = !placeholderVisible;
+  const dissolves = reveal !== "instant" && !readyOnMount;
+
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root || !revealed || !dissolves || !activeAsset.tone) {
+      return undefined;
+    }
+
+    return dissolveTone(root, activeAsset.tone, styles.dissolve);
+  }, [activeAsset.tone, dissolves, revealed]);
 
   useEffect(() => {
     if (!showVideo) {
@@ -440,18 +443,15 @@ function ProjectMediaInner({
 
       videoReadyOnceRef.current = true;
       markProjectMediaSourceLoaded(activeAsset.src, video.currentSrc);
-      setVideoReady(true);
+      /* It can be here before its poster, and then it is what the colours give way to. */
+      void prepareDissolve(activeAsset.tone).then(() => setVideoReady(true));
     });
-  }, [activeAsset.src]);
+  }, [activeAsset.src, activeAsset.tone]);
 
   const handleImageLoad = useCallback((image: HTMLImageElement, onReady: () => void) => {
-    if (typeof image.decode !== "function") {
-      onReady();
-      return;
-    }
-
-    void image.decode().catch(() => undefined).finally(onReady);
-  }, []);
+    const decoded = typeof image.decode === "function" ? image.decode().catch(() => undefined) : undefined;
+    void Promise.all([decoded, prepareDissolve(activeAsset.tone)]).then(onReady);
+  }, [activeAsset.tone]);
 
   const sharedStyle = useMemo<CSSProperties | undefined>(() => {
     if (fill) {
@@ -477,20 +477,13 @@ function ProjectMediaInner({
       data-media-width={activeAsset.width}
       data-media-height={activeAsset.height}
       data-reveal={reveal}
-      data-revealed={placeholderVisible ? "false" : "true"}
+      data-revealed={revealed ? "true" : "false"}
       data-video-ready={videoReady ? "true" : "false"}
     >
       {activeAsset.tone ? (
-        /* 4×4 colour preview, stretched: the browser's smooth upscale makes it a soft blur for free. */
+        /* 4×4 colour preview, stretched: the browser's smooth upscale makes it a soft wash for free. */
         <div className={styles.tone} aria-hidden="true" style={{ backgroundImage: `url(${activeAsset.tone})` }} />
       ) : null}
-      <ProjectMediaPlaceholderGrid
-        grid={placeholderGrid}
-        className={[styles.placeholder, placeholderClassName]
-          .filter(Boolean)
-          .join(" ")}
-        visible={placeholderVisible}
-      />
       <div className={styles.frame} data-project-media-surface="true" style={sharedStyle}>
         {media.kind === "video" ? (
           <>
@@ -571,7 +564,6 @@ export function ProjectMedia(props: ProjectMediaProps) {
     projectMediaMobileServerSnapshot,
   );
   const activeAsset = useMemo(() => resolveVariant(props.media, isMobile), [isMobile, props.media]);
-  const placeholderGrid = props.placeholderGrid ?? projectMediaPlaceholderGridForAsset(activeAsset);
   const assetKey = `${props.media.kind}:${activeAsset.src}:${activeAsset.poster ?? ""}:${activeAsset.width}x${activeAsset.height}`;
 
   return (
@@ -579,7 +571,6 @@ export function ProjectMedia(props: ProjectMediaProps) {
       key={assetKey}
       {...props}
       activeAsset={activeAsset}
-      placeholderGrid={placeholderGrid}
     />
   );
 }

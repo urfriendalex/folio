@@ -189,7 +189,7 @@ function settleGhostMedia(source: HTMLElement, ghost: HTMLElement) {
   }
 
   const live = source.querySelectorAll("video");
-  ghost.querySelectorAll("canvas").forEach((canvas, index) => {
+  ghost.querySelectorAll<HTMLCanvasElement>("canvas:not([data-media-dissolve])").forEach((canvas, index) => {
     const video = live[index];
     if (!video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth) {
       return;
