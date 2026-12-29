@@ -113,9 +113,11 @@
   --tracking-tight-lg: -0.08em;
   --blur-glass-md: 10px;
   /* Shared with lib/gpuWarmup.ts, which pre-compiles this effect behind the preloader. */
-  --explore-cue-frost: blur(var(--blur-glass-md)) saturate(120%);
-  --explore-cue-tint: rgb(255 255 255 / 0.08);
-  --explore-cue-ink: difference; /* blend mode of the white word on it */
+  --explore-cue-frost: var(--project-glass-filter);
+  /* The project bar's glass, so that it is light in the light theme and dark in the dark one. */
+  --explore-cue-tint: color-mix(in srgb, var(--bg-color) var(--project-glass), transparent);
+  --explore-cue-word: var(--fg-color);
+  --explore-cue-ink: normal; /* blend mode of the word */
   --blur-glass-lg: 16px;
   --shadow-glass-sm: 0 0.5rem 1.3rem rgb(0 0 0 / 0.04);
   --shadow-glass-md: 0 0.85rem 2rem rgb(16 16 16 / 0.08);
@@ -162,15 +164,15 @@
   --project-toolbar-muted: var(--muted-color);
   /* Glass of the project bar and of an opened gallery item's controls. The shares are page colour over
      whatever passes below: 50% (light) and 60% (dark) are the least that keep the labels at 4.5:1 there. */
-  --project-glass: 68%;
-  --project-glass-lit: 88%;
-  --project-glass-open: 86%; /* the opened bar, which holds small grey text */
-  --project-glass-spent: 48%;
-  --project-glass-filter: blur(20px) saturate(170%);
-  --project-line: color-mix(in srgb, var(--fg-color) 6%, transparent);
-  --project-line-lit: color-mix(in srgb, var(--fg-color) 16%, transparent);
+  --project-glass: 52%;
+  --project-glass-lit: 80%;
+  --project-glass-open: 82%; /* the opened bar, which holds small grey text */
+  --project-glass-spent: 34%;
+  --project-glass-filter: blur(24px) saturate(200%);
+  --project-line: transparent;
+  --project-line-lit: transparent;
   --project-control-line: var(--project-line);
-  --project-control-line-lit: color-mix(in srgb, var(--fg-color) 34%, transparent);
+  --project-control-line-lit: var(--project-line-lit);
   /* Shared rail geometry for the project view glyphs and mobile hero ASCII. */
   --project-view-button-frame-width: 2.6rem;
   --project-view-glyph-rail-inset: 0.65rem;
@@ -355,8 +357,7 @@
   --overlay-immersive-backdrop: rgb(4 4 6 / 0.78);
   --overlay-immersive-scrim: rgb(6 6 8);
   --overlay-immersive-backdrop-filter: blur(24px) saturate(112%);
-  --project-glass: 66%;
-  --project-line: color-mix(in srgb, var(--fg-color) 9%, transparent);
+  --project-glass: 60%;
   --project-toolbar-panel-shadow:
     0 1rem 2.4rem rgb(0 0 0 / 0.28);
   --project-toolbar-panel-highlight: inset 0 1px 0 rgb(255 255 255 / 0.08);

@@ -3,18 +3,21 @@
 import { useEffect, useState } from "react";
 import styles from "./ProjectLookPicker.module.scss";
 
-const STORAGE_KEY = "project-look-1";
+const STORAGE_KEY = "project-look-2";
+/** Until glass, border and cursor got new defaults. The rest of what was chosen there still counts. */
+const OLD_STORAGE_KEY = "project-look-1";
 
 /** A `was` is how it looked before. The default is what everyone else gets. */
 const GROUPS = {
-  glass: { options: ["was", "frost", "clear"], default: "frost" },
-  border: { options: ["was", "soft", "none"], default: "soft" },
+  layout: { options: ["was", "words"], default: "words" },
+  glass: { options: ["was", "frost", "clear"], default: "clear" },
+  border: { options: ["was", "soft", "none"], default: "none" },
   motion: {
     options: ["was", "drawer", "glide", "float", "snap", "spring", "cascade", "split"],
     default: "glide",
   },
-  cursor: { options: ["was", "smoke"], default: "was" },
-  loading: { options: ["was", "trace", "line", "fill", "shade", "word", "dot"], default: "was" },
+  cursor: { options: ["was", "glass"], default: "glass" },
+  loading: { options: ["was", "trace"], default: "was" },
 } as const;
 
 type Group = keyof typeof GROUPS;
@@ -25,7 +28,13 @@ const GROUP_NAMES = Object.keys(GROUPS) as Group[];
 function storedLook(): Look {
   let stored: Partial<Look> = {};
   try {
-    stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}") as Partial<Look>;
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      stored = JSON.parse(saved) as Partial<Look>;
+    } else {
+      const { motion, loading } = JSON.parse(window.localStorage.getItem(OLD_STORAGE_KEY) ?? "{}") as Partial<Look>;
+      stored = { motion, loading };
+    }
   } catch {
     /* Private windows, or something else under that name: the defaults do. */
   }
@@ -63,6 +72,11 @@ export function ProjectLookPicker({ loading, onLoadingChange }: ProjectLookPicke
       for (const group of GROUP_NAMES) delete dataset[`try${group}`];
     };
   }, [look]);
+
+  /* The gallery keeps an opened item clear of its buttons, whose size may just have changed. */
+  useEffect(() => {
+    window.dispatchEvent(new Event("resize"));
+  }, [look.layout]);
 
   return (
     <div className={styles.picker} data-look-picker>

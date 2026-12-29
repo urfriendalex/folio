@@ -437,7 +437,7 @@ export function ProjectPage({
           >
             <span className={styles.navGlass} aria-hidden="true" />
             {isPending("previous") ? <span className={styles.navWait} data-nav-wait aria-hidden="true" /> : null}
-            <span data-nav-word>Previous</span>
+            <span>Previous</span>
           </a>
 
           <div
@@ -559,7 +559,7 @@ export function ProjectPage({
           >
             <span className={styles.navGlass} aria-hidden="true" />
             {isPending("next") ? <span className={styles.navWait} data-nav-wait aria-hidden="true" /> : null}
-            <span data-nav-word>Next</span>
+            <span>Next</span>
           </a>
         </div>
       </div>

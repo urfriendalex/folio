@@ -208,6 +208,20 @@
   --glyph-push: scale(0.65);
 }
 
+/* The sizes that go with the project bar's earlier layout, on previews. */
+:global(html[data-trylayout="was"]) .controlButton {
+  width: auto;
+  height: auto;
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0 0.55rem;
+
+  @media (pointer: coarse) {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+}
+
 /* A real sibling layer keeps Chromium blur and glyph blending independent. */
 .controlGlass {
   position: absolute;
