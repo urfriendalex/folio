@@ -178,7 +178,7 @@ export function returnGalleryFlight(flight: GalleryFlight) {
  * Lands the ghost on `target` (the first gallery item's rest rect). The ghost is re-laid out once as
  * the box that covers `target` at the card's aspect, so the move is a uniform scale and the crop to
  * the target's aspect is a clip; the frame is never stretched. `onSettling` is called when it has all but
- * arrived.
+ * arrived. From here on the ghost lies in the page, not over it: a visitor who scrolls takes it along.
  */
 export function flyGhostTo(
   flight: GalleryFlight,
@@ -200,8 +200,9 @@ export function flyGhostTo(
   const insetY = (cover.height - target.height) / 2;
 
   Object.assign(ghost.style, {
-    left: `${coverLeft}px`,
-    top: `${coverTop}px`,
+    position: "absolute",
+    left: `${coverLeft + window.scrollX}px`,
+    top: `${coverTop + window.scrollY}px`,
     width: `${cover.width}px`,
     height: `${cover.height}px`,
     borderRadius: "0px",

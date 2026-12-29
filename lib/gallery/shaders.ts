@@ -1,4 +1,4 @@
-import { DISSOLVE_COLUMNS } from "@/lib/mediaDissolve";
+import { DISSOLVE_GLSL } from "@/lib/mediaDissolve";
 
 /**
  * One program draws every gallery plane. Planes are laid out in CSS pixels (y down, from the top of
@@ -83,15 +83,7 @@ vec3 media(vec2 uv) {
   );
 }
 
-float hash(vec2 p) {
-  return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
-}
-
-/* The cells flip one by one while progress goes from 0 to 1 (mediaDissolve.ts does it for the page). */
-float dissolve(float noise, float progress) {
-  return smoothstep(noise - 0.2, noise + 0.2, progress * 1.4 - 0.2);
-}
-
+${DISSOLVE_GLSL}
 void main() {
   /* Textures are stored top row first, as pictures come: turning them over on upload costs time. */
   vec2 uv = coverUv(vec2(vUv.x, 1.0 - vUv.y));
@@ -100,9 +92,9 @@ void main() {
   /* Until the picture is there: its 4x4 tone, then its small copy. Each comes in over the one before in
      coarse cells, so nothing pops in. */
   if (uLoaded < 1.0) {
-    float noise = hash(floor(vUv * ${DISSOLVE_COLUMNS}.0 * vec2(1.0, uPlane.y / max(uPlane.x, 1.0))));
-    vec3 stand = mix(texture2D(tTone, uv).rgb, texture2D(tPreview, uv).rgb, dissolve(noise, uPreview));
-    color = mix(stand, color, dissolve(noise, uLoaded));
+    float ratio = uPlane.y / max(uPlane.x, 1.0);
+    vec3 stand = mix(texture2D(tTone, uv).rgb, texture2D(tPreview, uv).rgb, cellTurn(vUv, ratio, uPreview));
+    color = mix(stand, color, cellTurn(vUv, ratio, uLoaded));
   }
 
   vec2 local = (vUv - 0.5) * uPlane;

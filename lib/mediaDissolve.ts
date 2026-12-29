@@ -1,8 +1,27 @@
 /**
- * How a picture takes the place of its colours, everywhere on the site: small cells turn over one by one, in
- * no order. The gallery's shader does it on the GPU (`lib/gallery/shaders.ts`); this does the same for a
- * picture on the page, with a canvas of one pixel per cell that lies over it until the last one has gone.
+ * How pictures arrive, everywhere on the site.
+ *
+ * - The first time a picture is seen it comes in through its own colours, cell by cell.
+ * - After that it is simply there: hovering, scrolling and coming back never wait for an effect.
+ * - A picture that has loaded never rests as its colours: whatever can be seen of it once things stand still
+ *   counts as seen.
+ * - Colours only ever become a picture that way. So one that was seen but has to load again, while someone is
+ *   looking at its colours, does it again.
+ *
+ * WebGL scenes turn the cells on the GPU (`DISSOLVE_GLSL`: the project gallery and the archive). For a picture
+ * on the page `dissolveTone` does the same with a canvas of one pixel per cell, on top until the last has gone.
  */
+
+const seen = new Set<string>();
+
+/** Seen since the page was loaded, wherever that was. `src`: the asset's own file, not a resized copy. */
+export function hasSeenMedia(src: string) {
+  return seen.has(src);
+}
+
+export function markMediaSeen(src: string) {
+  seen.add(src);
+}
 
 /** Cells across a picture. They are square, so its shape says how many there are from top to bottom. */
 export const DISSOLVE_COLUMNS = 24;
@@ -15,6 +34,19 @@ export const DISSOLVE_ANIMATION = "media-dissolve";
 const TONE_SIZE = 4;
 /** How long a single cell takes, as the share of the whole on either side of its turn. */
 const CELL_SOFTNESS = 0.2;
+/** What it lies in may still be fading in. The cells wait for this much of it, but not for ever. */
+const VISIBLE_OPACITY = 0.5;
+const MAX_WAIT_MS = 1500;
+
+/** `cellTurn(uv, ratio, progress)`: how far the cell at `uv` has turned. `ratio` is height by width. */
+export const DISSOLVE_GLSL = `
+float cellTurn(vec2 uv, float ratio, float progress) {
+  vec2 cell = floor(uv * ${DISSOLVE_COLUMNS}.0 * vec2(1.0, ratio));
+  float turn = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+  float at = progress * ${(1 + 2 * CELL_SOFTNESS).toFixed(1)} - ${CELL_SOFTNESS.toFixed(1)};
+  return smoothstep(turn - ${CELL_SOFTNESS.toFixed(1)}, turn + ${CELL_SOFTNESS.toFixed(1)}, at);
+}
+`;
 
 const tonePixels = new Map<string, Uint8ClampedArray>();
 
@@ -69,11 +101,20 @@ function cellColours(pixels: Uint8ClampedArray, columns: number, rows: number) {
   return cells;
 }
 
+function effectiveOpacity(element: HTMLElement) {
+  let opacity = 1;
+  for (let node: HTMLElement | null = element; node && opacity > 0; node = node.parentElement) {
+    opacity *= Number(getComputedStyle(node).opacity);
+  }
+  return opacity;
+}
+
 /**
- * Covers `host` with the cells of its tone and lets them go. Call it in the frame that shows the picture.
- * Does nothing where nobody would see it, or when motion is reduced. Returns a way to stop early.
+ * Covers `host` with the cells of its tone and lets them go, once there is something of it to see. Call it in
+ * the frame that shows the picture. Does nothing off screen or when motion is reduced. `onStart` is called
+ * when the picture begins to show. Returns a way to stop early.
  */
-export function dissolveTone(host: HTMLElement, tone: string, className: string) {
+export function dissolveTone(host: HTMLElement, tone: string, className: string, onStart?: () => void) {
   const pixels = tonePixels.get(tone);
   if (!pixels || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
   const box = host.getBoundingClientRect();
@@ -103,6 +144,8 @@ export function dissolveTone(host: HTMLElement, tone: string, className: string)
   draw(0);
   host.append(canvas);
   const clock = canvas.animate([{ opacity: 1 }, { opacity: 1 }], { duration: DISSOLVE_MS, id: DISSOLVE_ANIMATION });
+  clock.pause();
+  const covered = performance.now();
   let frame = 0;
   const stop = () => {
     window.cancelAnimationFrame(frame);
@@ -110,6 +153,14 @@ export function dissolveTone(host: HTMLElement, tone: string, className: string)
     canvas.remove();
   };
   const tick = () => {
+    if (clock.playState === "paused") {
+      if (effectiveOpacity(host) >= VISIBLE_OPACITY || performance.now() - covered > MAX_WAIT_MS) {
+        clock.play();
+        onStart?.();
+      }
+      frame = window.requestAnimationFrame(tick);
+      return;
+    }
     if (clock.playState === "finished" || clock.currentTime === null) {
       stop();
       return;

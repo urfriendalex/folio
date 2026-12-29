@@ -14,7 +14,7 @@ import {
   type RefObject,
 } from "react";
 import type { ProjectMediaAsset, ProjectMediaSlot } from "@/content/projects/types";
-import { dissolveTone, prepareDissolve } from "@/lib/mediaDissolve";
+import { dissolveTone, hasSeenMedia, markMediaSeen, prepareDissolve } from "@/lib/mediaDissolve";
 import { PROJECT_MEDIA_MOBILE_QUERY } from "@/lib/projectMedia";
 import { subscribeVideoHold, videoHoldServerSnapshot, videoHoldSnapshot } from "@/lib/routeWarmup";
 import styles from "./ProjectMedia.module.scss";
@@ -30,10 +30,8 @@ type ProjectMediaProps = {
   loading?: "eager" | "lazy";
   /** Forwards to `next/image` `preload` on the LCP candidate (first tile / hero). */
   imagePreload?: boolean;
-  /** Until it has loaded a picture is a wash of its own colours, and comes in through them cell by cell.
-      `instant` skips that: hover/scroll previews must cut.
-      `view` also waits for the media to be on screen (project page stills). */
-  reveal?: "fade" | "instant" | "view";
+  /** For hover/scroll previews: the clip does not queue for a decoder, nor fade in over its poster. */
+  instantClip?: boolean;
   /** How much of the clip is fetched before it has been on screen. `auto` (default): all of it.
       `whenSeen`: only its opening (`preload="metadata"`) until the media has actually been in view;
       for clips below the first screen, which `auto` downloads in full for visitors who never scroll
@@ -52,8 +50,9 @@ type UseIntersectionOptions = {
   rootMargin?: string;
 };
 
-/** Keep video observers cheap; we only need enter/exit state for mount/playback. */
-const VIEWPORT_THRESHOLD_STEPS = [0] as const;
+/** Keep observers cheap; we only need enter/exit state. The second step is for media that begins right at the
+    edge: it "intersects" there with nothing to see, and with 0 alone we would not hear of it again. */
+const VIEWPORT_THRESHOLD_STEPS = [0, 0.01] as const;
 
 function useIntersectionState<T extends HTMLElement>(
   ref: RefObject<T | null>,
@@ -283,7 +282,7 @@ function ProjectMediaInner({
   fit = "contain",
   loading = "lazy",
   imagePreload = false,
-  reveal = "fade",
+  instantClip = false,
   videoPreload = "auto",
   holdVideo = false,
   videoDelayMs = 0,
@@ -328,12 +327,10 @@ function ProjectMediaInner({
     (mountVideoEager || hasPreparedVideo || hasBeenVisible);
   /* Not seen yet: the opening of the file only. Playing it, or this flipping to `auto`, fetches the rest. */
   const openingOnly = videoPreload === "whenSeen" && !hasBeenVisible;
-  /* Hover/scroll previews must cut instantly — they bypass the decoder queue. */
-  const bypassVideoQueue = reveal === "instant";
   const [videoSlotGranted, setVideoSlotGranted] = useState(false);
   const releaseVideoSlotRef = useRef<(() => void) | null>(null);
   const isInViewportRef = useRef(isInViewport);
-  const showVideo = wantsVideo && (bypassVideoQueue || videoSlotGranted);
+  const showVideo = wantsVideo && (instantClip || videoSlotGranted);
   if (showVideo && !videoStarted) {
     setVideoStarted(true);
   }
@@ -352,7 +349,7 @@ function ProjectMediaInner({
   }, [videoDelayDone, videoDelayMs]);
 
   useEffect(() => {
-    if (!wantsVideo || bypassVideoQueue) {
+    if (!wantsVideo || instantClip) {
       return undefined;
     }
 
@@ -363,33 +360,34 @@ function ProjectMediaInner({
       release();
       releaseVideoSlotRef.current = null;
     };
-  }, [bypassVideoQueue, wantsVideo]);
+  }, [instantClip, wantsVideo]);
 
   const releaseVideoSlot = useCallback(() => {
     releaseVideoSlotRef.current?.();
   }, []);
   const ready = media.kind === "video" ? posterReady || videoReady : assetReady;
-  const viewReveal = reveal === "view";
-  /* Already decoded on mount (cached / back navigation): show it straight away, no replay. */
+  /* New to the visitor, it stays a wash of its colours until it is on screen (see `lib/mediaDissolve`). */
+  const [known] = useState(() => hasSeenMedia(activeAsset.src));
   const [readyOnMount] = useState(ready);
-  const { hasIntersected: viewRevealSeen } = useIntersectionState(rootRef, {
-    enabled: viewReveal && !readyOnMount && !reducedMotion,
-    rootMargin: "0px 0px -12% 0px",
+  const { hasIntersected: hasArrived } = useIntersectionState(rootRef, {
+    enabled: !known && !reducedMotion,
   });
-  const placeholderVisible = viewReveal
-    ? !(ready && (readyOnMount || reducedMotion || viewRevealSeen))
-    : !ready;
-  const revealed = !placeholderVisible;
-  const dissolves = reveal !== "instant" && !readyOnMount;
+  const revealed = ready && (known || reducedMotion || hasArrived);
+  const dissolves = !(known && readyOnMount);
 
   useLayoutEffect(() => {
     const root = rootRef.current;
-    if (!root || !revealed || !dissolves || !activeAsset.tone) {
+    if (!root || !revealed) {
       return undefined;
     }
 
-    return dissolveTone(root, activeAsset.tone, styles.dissolve);
-  }, [activeAsset.tone, dissolves, revealed]);
+    const markSeen = () => markMediaSeen(activeAsset.src);
+    const stop = dissolves && activeAsset.tone
+      ? dissolveTone(root, activeAsset.tone, styles.dissolve, markSeen)
+      : undefined;
+    if (!stop) markSeen();
+    return stop;
+  }, [activeAsset.src, activeAsset.tone, dissolves, revealed]);
 
   useEffect(() => {
     if (!showVideo) {
@@ -476,7 +474,7 @@ function ProjectMediaInner({
       data-ready={ready ? "true" : "false"}
       data-media-width={activeAsset.width}
       data-media-height={activeAsset.height}
-      data-reveal={reveal}
+      data-instant-clip={instantClip ? "true" : undefined}
       data-revealed={revealed ? "true" : "false"}
       data-video-ready={videoReady ? "true" : "false"}
     >

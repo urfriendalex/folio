@@ -13,6 +13,7 @@ import type { ProjectMediaSlot } from "@/content/projects/types";
 import { galleryAsset, galleryStillSrc, previewImageUrl } from "@/lib/gallery/media";
 import { clamp, snapSpring, spring, stepSpring } from "@/lib/gallery/physics";
 import type { GalleryStage } from "@/lib/gallery/stage";
+import { dissolveTone, prepareDissolve } from "@/lib/mediaDissolve";
 import styles from "./GalleryMarks.module.scss";
 
 /** The box a preview fits in, in CSS px. */
@@ -178,6 +179,10 @@ export function GalleryMarks({ media, labels, current, zoomed, reducedMotion, st
   }, [loadPreviews]);
 
   useEffect(() => {
+    if (loadPreviews) media.forEach((item) => void prepareDissolve(galleryAsset(item, false).tone));
+  }, [loadPreviews, media]);
+
+  useEffect(() => {
     if (!visible || loadPreviews) return undefined;
     const timer = window.setTimeout(() => {
       /* Left out by the styles on touch screens: nobody points at them there. */
@@ -279,6 +284,10 @@ export function GalleryMarks({ media, labels, current, zoomed, reducedMotion, st
                 height={Math.round(asset.height * scale)}
                 loading="eager"
                 draggable={false}
+                onLoad={(event) => {
+                  const preview = event.currentTarget.parentElement;
+                  if (preview?.hasAttribute("data-shown") && asset.tone) dissolveTone(preview, asset.tone, styles.dissolve);
+                }}
               />
             </span>
           );

@@ -7,6 +7,7 @@ const trackedPaths = [
   "lib/generated/archive-manifest.ts",
   "content/projects/generated-media.ts",
   "content/projects/media-tones.ts",
+  "content/archive/archive-tones.ts",
   "public/projects",
 ];
 

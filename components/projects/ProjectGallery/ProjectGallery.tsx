@@ -956,7 +956,6 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
                   sizes={PROJECT_STILL_IMAGE_SIZES}
                   imagePreload={index === 0}
                   loading={index < 2 ? "eager" : "lazy"}
-                  reveal={index === 0 ? "fade" : "view"}
                 />
               ) : null}
               <button

@@ -112,9 +112,8 @@
   transition: visibility 0s linear var(--project-media-video-fade-duration);
 }
 
-.root[data-reveal="instant"] .layer,
-.root[data-reveal="instant"] .posterLayer,
-.root[data-reveal="instant"] .videoLayer {
+.root[data-instant-clip="true"] .posterLayer,
+.root[data-instant-clip="true"] .videoLayer {
   transition: none;
 }
 

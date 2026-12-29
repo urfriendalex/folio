@@ -13,7 +13,8 @@ import {
 } from "react";
 import * as THREE from "three";
 import type { ArchiveAssetKind, ArchiveEntry } from "@/content/archive/archive-data";
-import { projectMediaPlaceholderGridForAsset } from "@/lib/projectMedia";
+import { archiveTones } from "@/content/archive/archive-tones";
+import { DISSOLVE_GLSL, DISSOLVE_MS, hasSeenMedia, markMediaSeen } from "@/lib/mediaDissolve";
 import { useIsTouchDevice } from "@/lib/useIsTouchDevice";
 import styles from "./ArchiveCanvas.module.scss";
 import { archiveFocusDistance, nearestArchiveOccurrence } from "./archiveFocus";
@@ -33,6 +34,8 @@ const MOBILE_TOUCH_DRAG_MULTIPLIER = 1.3;
 const INITIAL_CAMERA_Z = 50;
 /** Must match `<Canvas camera={{ fov: … }}>` below so click-to-focus framing stays accurate. */
 const ARCHIVE_CAMERA_FOV = 85;
+/** How far a new picture has to be out of the haze to come in, or it has to stand still in it. */
+const SEEN_OPACITY = 0.4;
 const ARCHIVE_FOCUS_LAMBDA = 4.35;
 const ARCHIVE_FOCUS_COMPLETE_TOL = 0.075;
 const MAX_PLANE_CACHE = 256;
@@ -559,32 +562,47 @@ function readIntrinsicPixelSize(texture: THREE.Texture) {
   return null;
 }
 
-const placeholderGridTextures = new Map<string, THREE.DataTexture>();
+const toneTextures = new Map<string, THREE.Texture>();
 
-function getPlaceholderGridTexture(width: number, height: number) {
-  const { cols, rows } = projectMediaPlaceholderGridForAsset({ width, height });
-  const key = `${cols}:${rows}`;
-  const cached = placeholderGridTextures.get(key);
+/** The picture's colours, 4×4, stretched to its size: what stands in for it. */
+function getToneTexture(url: string) {
+  const cached = toneTextures.get(url);
   if (cached) return cached;
 
-  const cellSize = 16;
-  const textureWidth = cols * cellSize + 1;
-  const textureHeight = rows * cellSize + 1;
-  const pixels = new Uint8Array(textureWidth * textureHeight * 4);
-  for (let y = 0; y < textureHeight; y += 1) {
-    for (let x = 0; x < textureWidth; x += 1) {
-      const offset = (y * textureWidth + x) * 4;
-      const isGridLine = x % cellSize === 0 || y % cellSize === 0;
-      pixels[offset] = pixels[offset + 1] = pixels[offset + 2] = 255;
-      pixels[offset + 3] = isGridLine ? 128 : 24;
-    }
-  }
-  const texture = new THREE.DataTexture(pixels, textureWidth, textureHeight);
-  texture.magFilter = THREE.NearestFilter;
+  const texture = archiveTones[url] ? textureLoader.load(archiveTones[url]) : new THREE.Texture();
+  texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
-  placeholderGridTextures.set(key, texture);
+  texture.generateMipmaps = false;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  toneTextures.set(url, texture);
   return texture;
+}
+
+function prefersReducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+type CellUniforms = {
+  uTone: { value: THREE.Texture };
+  uTurned: { value: number };
+  uRatio: { value: number };
+};
+
+/** Lets the picture come in through its colours, cell by cell. */
+function turnCells(shader: Parameters<THREE.Material["onBeforeCompile"]>[0], cells: CellUniforms) {
+  Object.assign(shader.uniforms, cells);
+  shader.fragmentShader = shader.fragmentShader
+    .replace(
+      "void main() {",
+      `uniform sampler2D uTone;\nuniform float uTurned;\nuniform float uRatio;\n${DISSOLVE_GLSL}\nvoid main() {`,
+    )
+    .replace(
+      "#include <map_fragment>",
+      `#include <map_fragment>
+      if (uTurned < 1.0) {
+        diffuseColor.rgb = mix(texture2D(uTone, vMapUv).rgb, diffuseColor.rgb, cellTurn(vMapUv, uRatio, uTurned));
+      }`,
+    );
 }
 
 function MediaPlane({
@@ -592,28 +610,28 @@ function MediaPlane({
   media,
   cameraGridRef,
   onHoverLabelChange,
-  placeholderColor,
   pointerHoverForLabel,
 }: {
   plane: PlaneData;
   media: ArchiveMediaItem;
   cameraGridRef: RefObject<CameraGridState>;
   onHoverLabelChange: (label: string | null) => void;
-  placeholderColor: string;
   pointerHoverForLabel: boolean;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
   const materialRef = useRef<THREE.MeshBasicMaterial>(null);
-  const localState = useRef({ opacity: 0, frame: 0, ready: false });
+  const localState = useRef({ opacity: 0, frame: 0, drawn: false, awaited: false });
   const [, forceRender] = useState(0);
   const [videoIntrinsic, setVideoIntrinsic] = useState<{ width: number; height: number } | null>(null);
   const [trackedMediaUrl, setTrackedMediaUrl] = useState(media.url);
   const texture = useMemo(() => getTexture(media), [media]);
   const isReady = isTextureLoaded(texture) && isTextureOnGpu(texture);
-  const placeholderTexture = useMemo(
-    () => getPlaceholderGridTexture(media.width, media.height),
-    [media.width, media.height],
-  );
+  const tone = getToneTexture(media.url);
+  const cellsRef = useRef<CellUniforms>({
+    uTone: { value: tone },
+    uTurned: { value: 0 },
+    uRatio: { value: media.height / media.width },
+  });
 
   if (trackedMediaUrl !== media.url) {
     setTrackedMediaUrl(media.url);
@@ -630,10 +648,12 @@ function MediaPlane({
 
   const intrinsicSize = videoIntrinsic ?? textureIntrinsic;
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     const material = materialRef.current;
     const mesh = meshRef.current;
     const state = localState.current;
+    const drawn = state.drawn;
+    state.drawn = false;
 
     if (!material || !mesh) {
       return;
@@ -686,12 +706,32 @@ function MediaPlane({
         ? 0
         : lerp(state.opacity, targetOpacity, 0.18);
 
-    const visibleOpacity = state.ready ? state.opacity : state.opacity * 0.24;
-    const isFullyOpaque = state.ready && visibleOpacity > 0.99;
+    const isFullyOpaque = state.opacity > 0.99;
 
-    material.opacity = isFullyOpaque ? 1 : visibleOpacity;
+    material.opacity = isFullyOpaque ? 1 : state.opacity;
     material.depthWrite = isFullyOpaque;
-    mesh.visible = visibleOpacity > INVIS_THRESHOLD;
+    mesh.visible = state.opacity > INVIS_THRESHOLD;
+
+    /* See `lib/mediaDissolve`: new, or waited for, the picture comes in once it can be made out. */
+    const turned = cellsRef.current.uTurned;
+    const still = Math.abs(state.opacity - targetOpacity) < 0.002;
+    const inView = drawn && (state.opacity > SEEN_OPACITY || still);
+
+    if (!isReady) {
+      if (inView) state.awaited = true;
+      return;
+    }
+
+    if (turned.value === 1) {
+      return;
+    }
+
+    if (turned.value === 0 && !state.awaited && hasSeenMedia(media.url)) {
+      turned.value = 1;
+    } else if (turned.value > 0 || inView) {
+      turned.value = Math.min(1, turned.value + (delta * 1000) / DISSOLVE_MS);
+      if (turned.value === 1) markMediaSeen(media.url);
+    }
   });
 
   const displayScale = useMemo(() => {
@@ -737,20 +777,6 @@ function MediaPlane({
 
   useEffect(() => {
     let isCancelled = false;
-    const state = localState.current;
-
-    state.opacity = 0;
-    state.ready = isReady;
-
-    const material = materialRef.current;
-
-    if (material) {
-      material.opacity = 0;
-      material.depthWrite = false;
-      material.map = placeholderTexture;
-      material.color.set(placeholderColor);
-    }
-
     let cancelUpload: (() => void) | undefined;
 
     if (!isReady) {
@@ -768,7 +794,6 @@ function MediaPlane({
             return;
           }
 
-          state.ready = true;
           forceRender((value) => value + 1);
         });
       });
@@ -778,32 +803,30 @@ function MediaPlane({
       isCancelled = true;
       cancelUpload?.();
     };
-  }, [forceRender, isReady, media, placeholderColor, placeholderTexture]);
+  }, [forceRender, isReady, media]);
 
   useEffect(() => {
     const material = materialRef.current;
     const mesh = meshRef.current;
-    const state = localState.current;
 
     if (!material || !mesh) {
       return;
     }
 
     mesh.scale.copy(displayScale);
-
-    if (!texture || !isReady || !state.ready) {
-      material.map = placeholderTexture;
-      material.color.set(placeholderColor);
-      material.needsUpdate = true;
-      return;
+    if (isReady && prefersReducedMotion()) {
+      cellsRef.current.uTurned.value = 1;
     }
-
-    material.map = texture;
-    material.color.set("#ffffff");
-    material.opacity = state.opacity;
-    material.depthWrite = state.opacity >= 1;
+    material.map = isReady ? texture : tone;
     material.needsUpdate = true;
-  }, [displayScale, isReady, placeholderColor, placeholderTexture, texture]);
+  }, [displayScale, isReady, media.url, texture, tone]);
+
+  /* Only called for what is really in the picture. */
+  useEffect(() => {
+    const mesh = meshRef.current;
+    const state = localState.current;
+    if (mesh) mesh.onBeforeRender = () => void (state.drawn = true);
+  }, []);
 
   return (
     <mesh
@@ -819,7 +842,7 @@ function MediaPlane({
         archiveSourceHeight: intrinsicSize?.height ?? media.height,
       }}
       onPointerEnter={() => {
-        if (!pointerHoverForLabel || !localState.current.ready) {
+        if (!pointerHoverForLabel || !isReady) {
           return;
         }
 
@@ -833,7 +856,14 @@ function MediaPlane({
         onHoverLabelChange(null);
       }}
     >
-      <meshBasicMaterial ref={materialRef} transparent opacity={0} side={THREE.DoubleSide} />
+      <meshBasicMaterial
+        ref={materialRef}
+        map={tone}
+        transparent
+        opacity={0}
+        side={THREE.DoubleSide}
+        onBeforeCompile={(shader) => turnCells(shader, cellsRef.current)}
+      />
     </mesh>
   );
 }
@@ -845,7 +875,6 @@ function Chunk({
   media,
   cameraGridRef,
   onHoverLabelChange,
-  placeholderColor,
   pointerHoverForLabel,
 }: {
   cx: number;
@@ -854,7 +883,6 @@ function Chunk({
   media: ArchiveMediaItem[];
   cameraGridRef: RefObject<CameraGridState>;
   onHoverLabelChange: (label: string | null) => void;
-  placeholderColor: string;
   pointerHoverForLabel: boolean;
 }) {
   const [planes, setPlanes] = useState<PlaneData[] | null>(null);
@@ -904,7 +932,6 @@ function Chunk({
             media={mediaItem}
             cameraGridRef={cameraGridRef}
             onHoverLabelChange={onHoverLabelChange}
-            placeholderColor={placeholderColor}
             pointerHoverForLabel={pointerHoverForLabel}
           />
         );
@@ -918,13 +945,11 @@ function SceneController({
   focusRequest,
   onHoverLabelChange,
   onFocusLabelChange,
-  placeholderColor,
 }: {
   media: ArchiveMediaItem[];
   focusRequest?: ArchiveFocusRequest;
   onHoverLabelChange: (label: string | null) => void;
   onFocusLabelChange: (label: string | null) => void;
-  placeholderColor: string;
 }) {
   const { camera, gl, scene } = useThree();
   const isTouchDevice = useIsTouchDevice();
@@ -1502,7 +1527,6 @@ function SceneController({
           media={media}
           cameraGridRef={cameraGridRef}
           onHoverLabelChange={onHoverLabelChange}
-          placeholderColor={placeholderColor}
           pointerHoverForLabel={!isTouchDevice}
         />
       ))}
@@ -1594,7 +1618,6 @@ export function ArchiveCanvasScene({
 }: ArchiveCanvasSceneProps) {
   const isTouchDevice = useIsTouchDevice();
   const [sceneBackground, setSceneBackground] = useState("#f7f6f2");
-  const [placeholderColor, setPlaceholderColor] = useState("#101010");
   const media = useMemo<ArchiveMediaItem[]>(
     () =>
       items.map((item) => ({
@@ -1617,14 +1640,9 @@ export function ArchiveCanvasScene({
     const root = document.documentElement;
     const syncSceneColors = () => {
       const nextBackground = getComputedStyle(root).getPropertyValue("--bg-color").trim();
-      const nextPlaceholderColor = getComputedStyle(root).getPropertyValue("--fg-color").trim();
 
       if (nextBackground) {
         setSceneBackground(nextBackground);
-      }
-
-      if (nextPlaceholderColor) {
-        setPlaceholderColor(nextPlaceholderColor);
       }
     };
 
@@ -1735,7 +1753,6 @@ export function ArchiveCanvasScene({
             focusRequest={focusRequest}
             onHoverLabelChange={onHoverLabelChange}
             onFocusLabelChange={onFocusLabelChange}
-            placeholderColor={placeholderColor}
           />
         </Canvas>
       </div>
