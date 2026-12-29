@@ -15,11 +15,29 @@ function fallbackLines(text: string): string[] {
   return text.split("\n");
 }
 
-/** Content-box width available for text (excludes horizontal padding). */
+/**
+ * Layout widths snap to 1/64px, and canvas and layout round text differently by about as much. Holding this back
+ * keeps a line that fits by a hair from wrapping once it is rendered.
+ */
+const SUBPIXEL_SLACK_PX = 0.05;
+
+/**
+ * Content-box width available for text (excludes horizontal padding and borders). Read from the computed style
+ * because `clientWidth` rounds to whole pixels, which can promise a line up to half a pixel it does not have.
+ */
 function contentWidthPx(el: HTMLElement, cs: CSSStyleDeclaration): number {
-  const pl = parseFloat(cs.paddingLeft) || 0;
-  const pr = parseFloat(cs.paddingRight) || 0;
-  return el.clientWidth - pl - pr;
+  const px = (value: string) => parseFloat(value) || 0;
+  const paddingInline = px(cs.paddingLeft) + px(cs.paddingRight);
+
+  /* `clientWidth` is 0 while hidden; a computed width without `px` (`auto`, `100%`) has no layout box behind it. */
+  if (el.clientWidth === 0 || !cs.width.endsWith("px")) {
+    return el.clientWidth - paddingInline;
+  }
+
+  const width = px(cs.width);
+  return cs.boxSizing === "border-box"
+    ? width - paddingInline - px(cs.borderLeftWidth) - px(cs.borderRightWidth)
+    : width;
 }
 
 function letterSpacingPx(cs: CSSStyleDeclaration): number {
@@ -33,21 +51,6 @@ function letterSpacingPx(cs: CSSStyleDeclaration): number {
 function textIndentPx(cs: CSSStyleDeclaration): number {
   const px = parseFloat(cs.textIndent);
   return Number.isFinite(px) ? px : 0;
-}
-
-/**
- * Canvas `measureText` ignores CSS `letter-spacing`. Negative tracking makes rendered lines
- * narrower than measured widths, so we narrow the layout budget slightly so breaks match the DOM.
- */
-function pretextMaxWidthPx(contentWidth: number, cs: CSSStyleDeclaration): number {
-  const ls = letterSpacingPx(cs);
-  if (ls === 0) {
-    return contentWidth;
-  }
-  const fontSize = parseFloat(cs.fontSize) || 16;
-  const avgCharPx = fontSize * 0.52;
-  const nEst = Math.max(12, Math.min(96, Math.floor(contentWidth / avgCharPx)));
-  return contentWidth - (nEst - 1) * ls;
 }
 
 /**
@@ -94,7 +97,7 @@ export function usePretextLines(
 
       const cs = getComputedStyle(el);
       const font = cs.font;
-      const width = pretextMaxWidthPx(contentWidthPx(el, cs), cs);
+      const width = contentWidthPx(el, cs) - SUBPIXEL_SLACK_PX;
 
       /* Hidden (e.g. a closed, `display:none` overlay): keep the last measured lines. Collapsing to fallback
          lines here makes the next show re-wrap and re-key every token mid-reveal, so they snap in. */
@@ -108,7 +111,13 @@ export function usePretextLines(
       }
 
       commitLines(
-        layoutLinesWordWrap(normalizedText, width, font, whiteSpace, textIndentPx(cs)),
+        layoutLinesWordWrap(
+          normalizedText,
+          width,
+          { font, letterSpacingPx: letterSpacingPx(cs), textTransform: cs.textTransform },
+          whiteSpace,
+          textIndentPx(cs),
+        ),
       );
     };
 
