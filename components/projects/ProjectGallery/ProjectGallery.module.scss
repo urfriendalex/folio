@@ -37,6 +37,34 @@
   }
 }
 
+/* On a slow connection the renderer takes a while: until then the items stand there in their own colours.
+   Usually it is quicker than the delay, and they rise into an empty page. */
+.gallery[data-mode="pending"] .item::before,
+.gallery[data-tones="true"] .item::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--pm-tone) center / 100% 100% no-repeat;
+  animation: tone-in 240ms ease 500ms both;
+}
+
+/* The stage has the same colours in the same places, a few frames later. */
+.gallery[data-tones="true"] .item::before {
+  animation: tone-out 200ms ease 120ms both;
+}
+
+@keyframes tone-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes tone-out {
+  to {
+    opacity: 0;
+  }
+}
+
 .itemMedia {
   width: 100%;
   height: 100%;
@@ -68,11 +96,6 @@
   outline-offset: -3px;
 }
 
-/* Opened from the keyboard, the item's box stays focused behind the picture: its ring must not show through. */
-.gallery[data-focused="true"] .itemButton:focus-visible {
-  outline: none;
-}
-
 /* ---------------------------------------------------------------------------------------------
    Focus mode: a viewport layer that takes the gestures, with zoom and stepping at the bottom corners.
    Where the header was, only words: which item this is, and the way back. Header and project toolbar
@@ -88,6 +111,7 @@
   inset: 0;
   /* Over the header (400), under the overlays (500). */
   z-index: 401;
+  outline: none;
   pointer-events: none;
   touch-action: none;
 }

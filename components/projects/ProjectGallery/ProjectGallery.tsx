@@ -144,11 +144,12 @@ const subscribeReducedMotion = subscribeMedia(REDUCED_MOTION_QUERY);
 const subscribeMobile = subscribeMedia(PROJECT_MEDIA_MOBILE_QUERY);
 
 function itemCssVars(media: ProjectMediaSlot, mobile: boolean): CSSProperties {
-  const { width, height } = mobile && media.mobile ? media.mobile : media.desktop;
+  const { width, height, tone } = mobile && media.mobile ? media.mobile : media.desktop;
   return {
     "--pm-w": String(width),
     "--pm-h": String(height),
     "--pm-ar": String(width / Math.max(1, height)),
+    "--pm-tone": tone ? `url("${tone}")` : undefined,
   } as CSSProperties;
 }
 
@@ -184,6 +185,8 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
   const stageRef = useRef<GalleryStage | null>(null);
   const flightRef = useRef<GalleryFlight | null>(null);
   const focusHistoryRef = useRef(false);
+  /** For the renderer's side, which is set up before `exitFocus` exists. */
+  const exitFocusRef = useRef<() => void>(() => undefined);
   const openedAtRef = useRef<number | null>(null);
   const restorationTimerRef = useRef(0);
   /** Turning the phone rebuilds the gallery for the new layout; the open item opens again there. */
@@ -196,6 +199,8 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
 
   const [mode, setMode] = useState<GalleryMode>("pending");
   const [firstDrawn, setFirstDrawn] = useState(false);
+  /** The items' colours were on the page before the stage was ready to draw them. */
+  const [tonesShown, setTonesShown] = useState(false);
   const [flightActive, setFlightActive] = useState(false);
   const [view, setView] = useState<GalleryViewState>(REST_VIEW);
 
@@ -248,6 +253,8 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
     let detachListeners: (() => void)[] = [];
 
     const fallBackToDom = () => {
+      /* Without the stage there is no opened item, and no `back` to leave it with. */
+      if (focusHistoryRef.current) exitFocusRef.current();
       setMode("dom");
       const flight = flightRef.current;
       if (flight) {
@@ -273,7 +280,9 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
 
         stageRef.current = stage;
         const flight = flightRef.current;
-        stage.attach(items, { mobile, reducedMotion, flight: flight ? { clip: flight.clip } : undefined });
+        const inPlace = !flight && Number(getComputedStyle(items[0].el, "::before").opacity) > 0;
+        stage.attach(items, { mobile, reducedMotion, inPlace, flight: flight ? { clip: flight.clip } : undefined });
+        setTonesShown(inPlace);
         setMode("gl");
 
         /* The page shows the first item until the stage can. Once visitors have seen the picture itself, it
@@ -351,6 +360,7 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
         stageRef.current = null;
       }
       setFirstDrawn(false);
+      setTonesShown(false);
       setMode("pending");
       setView(REST_VIEW);
     };
@@ -438,9 +448,12 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
     const stage = stageRef.current;
     const current = stage?.focus ?? null;
     if (stage && current !== null) {
-      if (current !== openedAtRef.current) scrollPageToItem(current);
-      /* The controls are about to go, and the item opened first may be far away by now. */
-      if (document.activeElement?.closest("[data-gallery-controls], [data-gallery-index]")) {
+      const box = itemRefs.current[current]?.getBoundingClientRect();
+      const offScreen = box !== undefined && (box.bottom < 0 || box.top > window.innerHeight);
+      if (current !== openedAtRef.current || offScreen) scrollPageToItem(current);
+      /* The viewer is about to go, and the item opened first may be far away by now. */
+      const active = document.activeElement;
+      if (focusRootRef.current?.contains(active) || active?.closest("[data-gallery-index]")) {
         itemRefs.current[current]?.querySelector("button")?.focus({ preventScroll: true });
       }
       stage.setFocus(null);
@@ -478,6 +491,15 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
   );
 
   useEffect(() => {
+    exitFocusRef.current = exitFocus;
+  }, [exitFocus]);
+
+  /* Keyboard and screen reader go along into the viewer. */
+  useEffect(() => {
+    if (focused) focusLayerRef.current?.focus({ preventScroll: true });
+  }, [focused]);
+
+  useEffect(() => {
     const onPopState = () => {
       if (!focusHistoryRef.current && stageRef.current?.focus === null) return;
       focusHistoryRef.current = false;
@@ -506,7 +528,7 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
       if (target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable='true']")) return;
       if (document.documentElement.classList.contains("is-overlay-open")) return;
       /* On one of the gallery's own buttons, Space presses that button. */
-      if (event.key === " " && target instanceof Node && focusRootRef.current?.contains(target)) return;
+      if (event.key === " " && target instanceof Element && focusRootRef.current?.contains(target.closest("button"))) return;
       const stage = stageRef.current;
       /* Arrows look around a zoomed picture first; from its edge, a new press moves on to the next item. */
       const arrow = (direction: -1 | 1) => {
@@ -533,6 +555,22 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
           event.preventDefault();
           stepFocus(-1);
           break;
+        case "Home":
+        case "End":
+          event.preventDefault();
+          stage?.setFocus(event.key === "Home" ? 0 : media.length - 1);
+          break;
+        case "Tab": {
+          /* Round and round in the viewer: the page behind it is not there to be used. */
+          const stops = Array.from(focusRootRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? []).filter(
+            (stop) => stop.tabIndex >= 0 && getComputedStyle(stop).visibility === "visible",
+          );
+          const at = stops.findIndex((stop) => stop === document.activeElement);
+          if (at >= 0 && (event.shiftKey ? at > 0 : at < stops.length - 1)) return;
+          event.preventDefault();
+          stops.at(event.shiftKey ? -1 : 0)?.focus();
+          break;
+        }
         case "PageDown":
         case " ":
           event.preventDefault();
@@ -564,7 +602,7 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [cueZooming, exitFocus, focused, stepFocus]);
+  }, [cueZooming, exitFocus, focused, media.length, stepFocus]);
 
   useEffect(keepStatusBarClear, []);
 
@@ -763,8 +801,6 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
     if (event.key !== "Enter" && event.key !== " ") return;
     const index = Number(event.currentTarget.dataset.galleryIndex);
     if (!Number.isInteger(index) || mode !== "gl") return;
-    /* The opened item's box keeps the keyboard focus: Space goes on from here to the next item. */
-    if (focused && event.key === " ") return;
     event.preventDefault();
     if (!focused) enterFocus(index);
   };
@@ -929,6 +965,7 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
         className={styles.gallery}
         data-project-gallery="true"
         data-mode={mode}
+        data-tones={tonesShown ? "true" : undefined}
         data-focused={focused ? "true" : undefined}
         aria-label={`${project.title} gallery`}
         onPointerDown={handleGalleryPointerDown}
@@ -977,10 +1014,17 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
           the layer it is in. */}
       {glMode
         ? createPortal(
-            <div ref={focusRootRef} className={styles.focusRoot}>
+            <div
+              ref={focusRootRef}
+              className={styles.focusRoot}
+              role={focused ? "dialog" : undefined}
+              aria-modal={focused ? "true" : undefined}
+              aria-label={focused ? `${project.title} media viewer` : undefined}
+            >
               <div
                 ref={focusLayerRef}
                 className={styles.focusLayer}
+                tabIndex={-1}
                 data-active={focused ? "true" : undefined}
                 aria-hidden={focused ? undefined : true}
                 onPointerDown={focused ? handleLayerPointerDown : undefined}

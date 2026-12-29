@@ -148,8 +148,6 @@ type OverlayProps = {
   active?: boolean;
   children: ReactNode;
   closeLabel?: string;
-  /** Immersive only: disable inner `.content` scrolling (e.g. full-screen media; avoids scrollbar flash). */
-  contentNonScrollable?: boolean;
   /** Immersive only: no page-shell side padding so children can span the viewport. */
   contentFlush?: boolean;
   contentVisible?: boolean;
@@ -175,7 +173,6 @@ export function Overlay({
   keepMounted = false,
   active = true,
   closeLabel = "Close",
-  contentNonScrollable = false,
   contentFlush = false,
   contentVisible = true,
   inlineMobileHeader = false,
@@ -346,7 +343,6 @@ export function Overlay({
           data-visible={visible}
           data-content-visible={contentVisible}
           data-flush={contentFlush ? "true" : undefined}
-          data-non-scrollable={contentNonScrollable ? "true" : undefined}
           data-lenis-prevent=""
         >
           {showTitle ? <span className={`${styles.panelTitle} section-label`}>{title}</span> : null}

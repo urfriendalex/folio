@@ -324,13 +324,6 @@
   padding-right: 0;
 }
 
-.content[data-variant="immersive"][data-non-scrollable="true"] {
-  /* Let gallery glyphs blend with the immersive tint as well as the media. */
-  z-index: auto;
-  overflow: hidden;
-  overscroll-behavior: none;
-}
-
 .content[data-visible="true"] {
   opacity: 1;
 }

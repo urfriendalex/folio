@@ -712,6 +712,15 @@ html.is-gallery-focus [data-app-navbar="true"] {
   pointer-events: none;
 }
 
+/* The footer lies above everything on the page, so it would cover an opened picture and the controls. */
+html.is-gallery-focus :is([data-app-footer="true"], [data-footer-wordmark-underlay="true"]) {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 160ms ease,
+    visibility 0ms linear 160ms;
+}
+
 html.is-gallery-focus [data-overlay-toolbar-slide="true"] {
   transform: translate3d(0, var(--gallery-toolbar-exit-y, 100vh), 0);
   transition: transform var(--slide-out) steps(1, jump-end);

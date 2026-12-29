@@ -2,6 +2,7 @@ import { Mesh, Plane, Program, Renderer, Texture, Transform } from "ogl";
 import type { GalleryClip } from "./flight";
 import type { ProjectMediaAsset, ProjectMediaSlot } from "@/content/projects/types";
 import { DISSOLVE_MS } from "@/lib/mediaDissolve";
+import { subscribeVideoHold, videoHoldSnapshot } from "@/lib/routeWarmup";
 import { getGalleryCanvas } from "./canvasRegistry";
 import { curlAt, curlStrength, flatReach } from "./curl";
 import { galleryAsset, galleryStillSrc, optimizedImageUrl, previewImageUrl } from "./media";
@@ -21,6 +22,8 @@ export type GalleryAttachOptions = {
   /** The first item is flying in from its card: the others stay out until `letOthersIn()`, and its clip goes on
       from where the card had it. */
   flight?: { clip: GalleryClip | null };
+  /** The page has been showing the items' colours where they belong: they do not rise into place again. */
+  inPlace?: boolean;
 };
 
 /** What of an item is there to be drawn: its small copy, or the picture itself. */
@@ -45,6 +48,8 @@ const LOAD_DISTANCE = 2;
 const RELEASE_DISTANCE = 4;
 const MAX_CONCURRENT_LOADS = 3;
 const MAX_CONCURRENT_PREVIEWS = 6;
+/** A picture that could not be loaded is asked for again after this long. */
+const RETRY_MS = 4000;
 /** Clips playing at once: normally, and when the browser holds frames back. More hardly fit on a screen. */
 const MAX_PLAYING_VIDEOS = 3;
 const MAX_PLAYING_VIDEOS_LITE = 2;
@@ -146,6 +151,8 @@ class GalleryPlane {
   stillState: "none" | "loading" | "ready" = "none";
   stillWidth = 0;
   zoomStillState: "none" | "loading" | "ready" = "none";
+  /** After a failed download: when to try again. */
+  retryAt = 0;
   video: HTMLVideoElement | null = null;
   videoTexture: Texture | null = null;
   videoReady = false;
@@ -289,6 +296,9 @@ export class GalleryStage {
   private emitted = "";
   private activeLoads = 0;
   private activePreviews = 0;
+  /** Which page the running downloads are for. */
+  private round = 0;
+  private stopHearingHold = () => undefined as void;
   private lost = false;
   private attachedAt = 0;
   private listeners = new Set<(state: GalleryViewState) => void>();
@@ -378,7 +388,7 @@ export class GalleryStage {
     this.resize(true);
     this.planes = items.map((item, index) => {
       const plane = new GalleryPlane(index, item.el, item.media, options.mobile, this.geometry, this.program);
-      plane.appearDelay = options.reducedMotion ? 0 : Math.min(index, 4) * APPEAR_STAGGER_S;
+      plane.appearDelay = options.reducedMotion || options.inPlace ? 0 : Math.min(index, 4) * APPEAR_STAGGER_S;
       plane.held = index === 0 || options.flight !== undefined;
       plane.radius = Number.parseFloat(getComputedStyle(item.el).borderTopLeftRadius) || 0;
       plane.mesh.onBeforeRender(() => this.applyUniforms(plane));
@@ -388,6 +398,7 @@ export class GalleryStage {
     });
     const clip = options.flight?.clip;
     if (clip && this.planes[0]?.asset.src === clip.src) this.planes[0].videoStart = clip.time;
+    this.stopHearingHold = subscribeVideoHold(() => this.invalidate());
     this.measureFlat();
     this.placeCanvas();
     this.canvas.style.visibility = "visible";
@@ -396,6 +407,11 @@ export class GalleryStage {
   }
 
   detach() {
+    this.stopHearingHold();
+    /* What is still on its way for this page does not take up the next one's places. */
+    this.round += 1;
+    this.activeLoads = 0;
+    this.activePreviews = 0;
     this.planes.forEach((plane) => this.disposePlane(plane));
     this.planes = [];
     this.pendingStills.forEach((upload) => this.dropUpload(upload));
@@ -415,10 +431,6 @@ export class GalleryStage {
     this.canvas.style.display = "none";
     this.gl.clear(this.gl.COLOR_BUFFER_BIT);
     this.emit();
-  }
-
-  get attached() {
-    return this.planes.length > 0;
   }
 
   get isLost() {
@@ -1039,7 +1051,7 @@ export class GalleryStage {
       /* Entrance: fade and rise, staggered, once the plane has something to show. */
       const canAppear = !plane.held && plane.tone !== null && elapsed >= plane.appearDelay;
       const appearTarget = canAppear ? 1 : 0;
-      if (reduced) snapSpring(plane.appear, appearTarget);
+      if (reduced || this.options.inPlace) snapSpring(plane.appear, appearTarget);
       else if (stepSpring(plane.appear, appearTarget, APPEAR_OMEGA, dt)) busy = true;
       if (!canAppear && !plane.held) busy = true;
       const inSight = rect.cy - rect.h / 2 < this.height && rect.cy + rect.h / 2 > 0;
@@ -1253,6 +1265,7 @@ export class GalleryStage {
       }
       plane.previewState = "loading";
       this.activePreviews += 1;
+      const { round } = this;
       loadImage(previewImageUrl(src, this.options.mobile))
         .then((image) => {
           if (!this.planes.includes(plane)) return;
@@ -1269,7 +1282,7 @@ export class GalleryStage {
           plane.previewState = "failed";
         })
         .finally(() => {
-          this.activePreviews = Math.max(0, this.activePreviews - 1);
+          if (round === this.round) this.activePreviews -= 1;
           this.invalidate();
         });
     }
@@ -1296,7 +1309,7 @@ export class GalleryStage {
     const passing = this.focusIndex !== null && Math.abs(this.page.x - this.pageTarget) > 1.5;
     const urgency = (plane: GalleryPlane) => (plane.index === this.focusIndex ? -1 : plane.distance);
     const wanted = this.planes
-      .filter((plane) => plane.stillState === "none" && urgency(plane) < LOAD_DISTANCE)
+      .filter((plane) => plane.stillState === "none" && urgency(plane) < LOAD_DISTANCE && performance.now() >= plane.retryAt)
       .filter((plane) => !passing || Math.abs(plane.index - this.pageTarget) < 1.5)
       .sort((a, b) => urgency(a) - urgency(b));
 
@@ -1309,6 +1322,7 @@ export class GalleryStage {
       }
       plane.stillState = "loading";
       this.activeLoads += 1;
+      const { round } = this;
       const width = this.stillWidthFor(plane);
       const inStrips = this.renderer.isWebgl2;
       loadPicture(optimizedImageUrl(src, width), inStrips)
@@ -1318,10 +1332,12 @@ export class GalleryStage {
           else this.pendingStills.push({ plane, picture, swap: false, texture: null, row: 0 });
         })
         .catch(() => {
-          if (plane.stillState === "loading") plane.stillState = "none";
+          if (plane.stillState !== "loading") return;
+          plane.stillState = "none";
+          this.retryLater(plane);
         })
         .finally(() => {
-          this.activeLoads = Math.max(0, this.activeLoads - 1);
+          if (round === this.round) this.activeLoads -= 1;
           this.invalidate();
         });
     }
@@ -1392,7 +1408,7 @@ export class GalleryStage {
 
   /** Zoomed in, the slider texture goes soft; swap in the original file for the focused plane. */
   private loadZoomStill(plane: GalleryPlane) {
-    if (plane.zoomStillState !== "none" || plane.isVideo) return;
+    if (plane.zoomStillState !== "none" || plane.isVideo || performance.now() < plane.retryAt) return;
     const src = galleryStillSrc(plane.media, plane.asset);
     if (!src) return;
     plane.zoomStillState = "loading";
@@ -1408,7 +1424,14 @@ export class GalleryStage {
       })
       .catch(() => {
         plane.zoomStillState = "none";
+        this.retryLater(plane);
       });
+  }
+
+  /** Offline, say. Asking again at once would go on many times a second. */
+  private retryLater(plane: GalleryPlane) {
+    plane.retryAt = performance.now() + RETRY_MS;
+    window.setTimeout(() => this.invalidate(), RETRY_MS);
   }
 
   /** Of a picture in strips it only makes the room; the strips follow. */
@@ -1448,6 +1471,8 @@ export class GalleryStage {
     for (const plane of this.planes) {
       if (!plane.isVideo) continue;
       if (candidates.includes(plane)) {
+        /* The pages next door load first (`warmRoutes`), unless someone is waiting for just this clip. */
+        if (!plane.video && videoHoldSnapshot() && !plane.awaitsLanding && plane.index !== this.focusIndex) continue;
         this.playVideo(plane);
         if (plane.video && !plane.video.paused && !("requestVideoFrameCallback" in plane.video)) {
           plane.videoStale = true;
@@ -1650,6 +1675,8 @@ export class GalleryStage {
     this.lost = true;
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
+    /* Chrome may paint a canvas white that has lost its context. */
+    this.canvas.style.visibility = "hidden";
     this.failListeners.forEach((listener) => listener());
   };
 }
