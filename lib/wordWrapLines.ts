@@ -29,6 +29,49 @@ function splitGraphemes(s: string): string[] {
   return [...s];
 }
 
+/** The computed styles that decide how wide a run of text renders. */
+export type TextMeasureStyle = {
+  font: string;
+  letterSpacingPx?: number;
+  textTransform?: string;
+};
+
+function applyTextTransform(s: string, textTransform: string | undefined): string {
+  if (textTransform === "uppercase") {
+    return s.toUpperCase();
+  }
+  if (textTransform === "lowercase") {
+    return s.toLowerCase();
+  }
+  return s;
+}
+
+/**
+ * Canvas `measureText` knows nothing about CSS `text-transform` or `letter-spacing`, so reproduce both here:
+ * measure the glyphs that get painted, then add the tracking browsers put after every character, the last included.
+ *
+ * Browsers also drop ligatures (Geist joins `ff` and `tt`) from tracked text. `optimizeSpeed` does that on canvas,
+ * and explicit kerning keeps the pairs it would otherwise drop too. Canvas `letterSpacing` is no substitute: WebKit
+ * keeps the ligatures and then counts each one as a single character.
+ */
+function createTextMeasure({
+  font,
+  letterSpacingPx = 0,
+  textTransform,
+}: TextMeasureStyle): (s: string) => number {
+  const ctx = getMeasureContext();
+  const tracked = letterSpacingPx !== 0;
+  ctx.font = font;
+  ctx.textRendering = tracked ? "optimizeSpeed" : "auto";
+  ctx.fontKerning = tracked ? "normal" : "auto";
+
+  return (s) => {
+    const painted = applyTextTransform(s, textTransform);
+    const width = ctx.measureText(painted).width;
+    return tracked ? width + splitGraphemes(painted).length * letterSpacingPx : width;
+  };
+}
+
 /**
  * When a single token is wider than the line, break into grapheme chunks as a last resort
  * (URLs, long hashes). Normal words like "React" stay on one line via {@link wrapParagraph}.
@@ -122,13 +165,11 @@ function wrapParagraph(
 export function layoutLinesWordWrap(
   text: string,
   maxWidthPx: number,
-  font: string,
+  style: TextMeasureStyle,
   whiteSpace: "normal" | "pre-wrap",
   firstLineIndentPx = 0,
 ): string[] {
-  const ctx = getMeasureContext();
-  ctx.font = font;
-  const measure = (s: string) => ctx.measureText(s).width;
+  const measure = createTextMeasure(style);
   const firstLineMaxWidthPx = Math.max(1, maxWidthPx - Math.max(0, firstLineIndentPx));
 
   if (whiteSpace === "normal") {
