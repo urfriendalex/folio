@@ -1,44 +1,47 @@
 /**
- * Safari on an iPhone paints the area behind the clock in one flat colour while something with a background is
- * stuck to the top edge. It goes on doing so for as long as that same element is there, even once nothing is
- * painted any more: after the header's strip on another page, or after a menu. So for two frames a copy
- * stands in for the header, which makes Safari look again.
+ * Safari on an iPhone paints the area behind the clock, or behind its address bar, in one flat colour while
+ * something with a background is stuck to that edge. It goes on doing so for as long as that same element is
+ * there, even once it is no longer at the edge: after the header's strip on another page, after a menu, or
+ * after the project bar has slid back in. So for two frames a copy stands in for it, which makes Safari look
+ * again.
  */
-function letGoOfStatusBar(header: HTMLElement) {
+function letGoOfEdge(bar: HTMLElement) {
   const focused = document.activeElement;
-  const copy = header.cloneNode(true) as HTMLElement;
+  const copy = bar.cloneNode(true) as HTMLElement;
   copy.inert = true;
   copy.setAttribute("aria-hidden", "true");
-  header.after(copy);
-  header.style.setProperty("display", "none");
+  bar.after(copy);
+  bar.style.setProperty("display", "none");
   window.requestAnimationFrame(() => {
     window.requestAnimationFrame(() => {
-      header.style.removeProperty("display");
+      bar.style.removeProperty("display");
       copy.remove();
-      if (focused instanceof HTMLElement && header.contains(focused)) focused.focus({ preventScroll: true });
+      if (focused instanceof HTMLElement && bar.contains(focused)) focused.focus({ preventScroll: true });
     });
   });
 }
 
+/** The header, and on a project page its bar at the bottom. */
+const BARS = '[data-app-navbar="true"], [data-overlay-toolbar-slide="true"]';
+
 /** On `html` while a page is on its way in, or something covers it. */
-const BUSY = /(^|\s)(route-pending|route-entering|page-fading|is-loading|is-nav-open|is-overlay-\S+)(\s|$)/;
+const BUSY = /(^|\s)(route-pending|route-entering|page-fading|is-loading|is-nav-open|is-gallery-focus|is-overlay-\S+)(\s|$)/;
 const SETTLE_MS = 120;
 
-/** For a page that runs up behind the clock: call it when that page is there. Returns what stops it. */
+/** For a page that runs on behind the clock and the address bar: call it when that page is there. Returns what stops it. */
 export function keepStatusBarClear() {
   if (!CSS.supports("-webkit-touch-callout", "none")) return undefined;
   const html = document.documentElement;
   let timer = 0;
   let wasBusy = true;
   const settle = () => {
-    const header = document.querySelector<HTMLElement>('[data-app-navbar="true"]');
-    if (!header) return;
-    /* Still sliding back in, which taking it out would cut short. */
-    if (header.getAnimations({ subtree: true }).some((animation) => animation.playState === "running")) {
+    const bars = Array.from(document.querySelectorAll<HTMLElement>(BARS));
+    /* Still sliding back in, which taking them out would cut short. */
+    if (bars.some((bar) => bar.getAnimations({ subtree: true }).some((animation) => animation.playState === "running"))) {
       timer = window.setTimeout(settle, SETTLE_MS);
       return;
     }
-    letGoOfStatusBar(header);
+    bars.forEach(letGoOfEdge);
   };
   const check = () => {
     const busy = BUSY.test(html.className);
