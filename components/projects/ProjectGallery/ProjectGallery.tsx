@@ -285,7 +285,7 @@ export function ProjectGallery({ project }: ProjectGalleryProps) {
         };
         const takeOverFirst = async (ready: GalleryItemStage) => {
           if (flightRef.current) return;
-          const shown = items[0].el.querySelector<HTMLElement>("[data-revealed='true']");
+          const shown = items[0].el.querySelector<HTMLElement>("[data-ready='true']");
           if (shown && ready === "preview") return;
           if (shown) await fadesDone(shown);
           if (!cancelled) await handOver(!shown);

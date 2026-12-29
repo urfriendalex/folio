@@ -1,7 +1,7 @@
 import { Mesh, Plane, Program, Renderer, Texture, Transform } from "ogl";
 import type { GalleryClip } from "./flight";
 import type { ProjectMediaAsset, ProjectMediaSlot } from "@/content/projects/types";
-import { DISSOLVE_MS, hasSeenMedia, markMediaSeen } from "@/lib/mediaDissolve";
+import { DISSOLVE_MS } from "@/lib/mediaDissolve";
 import { getGalleryCanvas } from "./canvasRegistry";
 import { curlAt, curlStrength, flatReach } from "./curl";
 import { galleryAsset, galleryStillSrc, optimizedImageUrl, previewImageUrl } from "./media";
@@ -64,12 +64,10 @@ const APPEAR_STAGGER_S = 0.07;
 const APPEAR_OMEGA = 8;
 /** An item is solid well before it is in place, so that what moves is a picture and not a haze. */
 const APPEAR_FADE = 2;
-/**
- * A new picture comes in once this much of it has arrived, and, while the page moves, once it is this far into
- * the screen (a share of its height): clear of the project bar.
- */
+/** From here on what stands in for an item counts as seen. */
 const SEEN_ALPHA = 0.5;
-const SEEN_INSET = 0.1;
+/** Pictures that have been on screen in a gallery: opening their project again does not bring them in anew. */
+const shownBefore = new Set<string>();
 /** Added to the gap on each side of an opened item, as a share of the screen height. */
 const FOCUS_GAP_RATIO = 0.16;
 /** How far the items around an opened one fade into the page. */
@@ -438,7 +436,6 @@ export class GalleryStage {
     if (!plane?.held) return;
     plane.held = false;
     plane.awaited = awaited;
-    if (!awaited) markMediaSeen(plane.asset.src);
     snapSpring(plane.appear, 1);
     plane.alpha = 1;
     plane.appearDelay = 0;
@@ -1045,17 +1042,17 @@ export class GalleryStage {
       if (reduced) snapSpring(plane.appear, appearTarget);
       else if (stepSpring(plane.appear, appearTarget, APPEAR_OMEGA, dt)) busy = true;
       if (!canAppear && !plane.held) busy = true;
+      const inSight = rect.cy - rect.h / 2 < this.height && rect.cy + rect.h / 2 > 0;
+      const entering = plane.alpha <= SEEN_ALPHA;
       rect.cy += (1 - plane.appear.x) * plane.rise;
       plane.alpha = plane.held ? 0 : Math.min(1, plane.appear.x * APPEAR_FADE);
 
-      /* What is new, or was waited for, comes in cell by cell once it is on screen. The rest is simply there. */
-      const inset = moving ? this.height * SEEN_INSET : 0;
-      const inView =
-        plane.alpha > SEEN_ALPHA && rect.cy - rect.h / 2 < this.height - inset && rect.cy + rect.h / 2 > inset;
-      const isNew = !hasSeenMedia(plane.asset.src);
+      /* What was waited for in sight comes in cell by cell, and so does the first screen of a project as it
+         opens. The rest is simply there. */
       let step = 1;
-      if (!reduced && (isNew || plane.awaited)) {
-        step = plane.awaited || inView || plane.loaded > 0 ? (dt * 1000) / DISSOLVE_MS : 0;
+      if (!reduced) {
+        if (plane.awaited) step = (dt * 1000) / DISSOLVE_MS;
+        else if (entering && inSight && !shownBefore.has(plane.asset.src)) step = 0;
       }
       plane.previewed = plane.previewState === "ready" ? Math.min(1, plane.previewed + step) : 0;
       plane.loaded = this.planeHasRealTexture(plane) ? Math.min(1, plane.loaded + step) : 0;
@@ -1069,8 +1066,8 @@ export class GalleryStage {
       plane.mesh.visible = plane.alpha > 0.001 && plane.distance < 0.75;
       if (plane.loaded === 1) {
         plane.awaited = false;
-        if (isNew) markMediaSeen(plane.asset.src);
-      } else if (inView) {
+        if (inSight) shownBefore.add(plane.asset.src);
+      } else if (inSight && plane.alpha > SEEN_ALPHA) {
         plane.awaited = true;
       }
     }

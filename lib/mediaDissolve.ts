@@ -1,27 +1,15 @@
 /**
  * How pictures arrive, everywhere on the site.
  *
- * - The first time a picture is seen it comes in through its own colours, cell by cell.
- * - After that it is simply there: hovering, scrolling and coming back never wait for an effect.
- * - A picture that has loaded never rests as its colours: whatever can be seen of it once things stand still
- *   counts as seen.
- * - Colours only ever become a picture that way. So one that was seen but has to load again, while someone is
- *   looking at its colours, does it again.
+ * - A picture that has loaded by the time it can be seen is simply there. Scrolling never waits for an effect.
+ * - One that is still loading is a wash of its own colours, and comes in through them cell by cell.
+ *
+ * So the cells are there for a wait, not for a first look. The one place that has them without a wait is a
+ * project opening: what is on its first screen rises and comes in that way, once (`lib/gallery/stage.ts`).
  *
  * WebGL scenes turn the cells on the GPU (`DISSOLVE_GLSL`: the project gallery and the archive). For a picture
  * on the page `dissolveTone` does the same with a canvas of one pixel per cell, on top until the last has gone.
  */
-
-const seen = new Set<string>();
-
-/** Seen since the page was loaded, wherever that was. `src`: the asset's own file, not a resized copy. */
-export function hasSeenMedia(src: string) {
-  return seen.has(src);
-}
-
-export function markMediaSeen(src: string) {
-  seen.add(src);
-}
 
 /** Cells across a picture. They are square, so its shape says how many there are from top to bottom. */
 export const DISSOLVE_COLUMNS = 24;
@@ -34,9 +22,8 @@ export const DISSOLVE_ANIMATION = "media-dissolve";
 const TONE_SIZE = 4;
 /** How long a single cell takes, as the share of the whole on either side of its turn. */
 const CELL_SOFTNESS = 0.2;
-/** What it lies in may still be fading in. The cells wait for this much of it, but not for ever. */
-const VISIBLE_OPACITY = 0.5;
-const MAX_WAIT_MS = 1500;
+/** Fainter than this, as what it lies in fades in, nobody has seen the colours yet. */
+const VISIBLE_OPACITY = 0.2;
 
 /** `cellTurn(uv, ratio, progress)`: how far the cell at `uv` has turned. `ratio` is height by width. */
 export const DISSOLVE_GLSL = `
@@ -110,15 +97,15 @@ function effectiveOpacity(element: HTMLElement) {
 }
 
 /**
- * Covers `host` with the cells of its tone and lets them go, once there is something of it to see. Call it in
- * the frame that shows the picture. Does nothing off screen or when motion is reduced. `onStart` is called
- * when the picture begins to show. Returns a way to stop early.
+ * Covers `host` with the cells of its tone and lets them go. Call it in the frame that shows the picture.
+ * Does nothing where nobody has seen the tone, or when motion is reduced. Returns a way to stop early.
  */
-export function dissolveTone(host: HTMLElement, tone: string, className: string, onStart?: () => void) {
+export function dissolveTone(host: HTMLElement, tone: string, className: string) {
   const pixels = tonePixels.get(tone);
   if (!pixels || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
   const box = host.getBoundingClientRect();
   if (box.width < 1 || box.bottom < 0 || box.top > window.innerHeight) return undefined;
+  if (effectiveOpacity(host) < VISIBLE_OPACITY) return undefined;
 
   const canvas = document.createElement("canvas");
   const columns = DISSOLVE_COLUMNS;
@@ -144,8 +131,6 @@ export function dissolveTone(host: HTMLElement, tone: string, className: string,
   draw(0);
   host.append(canvas);
   const clock = canvas.animate([{ opacity: 1 }, { opacity: 1 }], { duration: DISSOLVE_MS, id: DISSOLVE_ANIMATION });
-  clock.pause();
-  const covered = performance.now();
   let frame = 0;
   const stop = () => {
     window.cancelAnimationFrame(frame);
@@ -153,14 +138,6 @@ export function dissolveTone(host: HTMLElement, tone: string, className: string,
     canvas.remove();
   };
   const tick = () => {
-    if (clock.playState === "paused") {
-      if (effectiveOpacity(host) >= VISIBLE_OPACITY || performance.now() - covered > MAX_WAIT_MS) {
-        clock.play();
-        onStart?.();
-      }
-      frame = window.requestAnimationFrame(tick);
-      return;
-    }
     if (clock.playState === "finished" || clock.currentTime === null) {
       stop();
       return;

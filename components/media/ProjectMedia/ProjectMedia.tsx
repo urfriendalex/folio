@@ -14,7 +14,7 @@ import {
   type RefObject,
 } from "react";
 import type { ProjectMediaAsset, ProjectMediaSlot } from "@/content/projects/types";
-import { dissolveTone, hasSeenMedia, markMediaSeen, prepareDissolve } from "@/lib/mediaDissolve";
+import { dissolveTone, prepareDissolve } from "@/lib/mediaDissolve";
 import { PROJECT_MEDIA_MOBILE_QUERY } from "@/lib/projectMedia";
 import { subscribeVideoHold, videoHoldServerSnapshot, videoHoldSnapshot } from "@/lib/routeWarmup";
 import styles from "./ProjectMedia.module.scss";
@@ -50,9 +50,8 @@ type UseIntersectionOptions = {
   rootMargin?: string;
 };
 
-/** Keep observers cheap; we only need enter/exit state. The second step is for media that begins right at the
-    edge: it "intersects" there with nothing to see, and with 0 alone we would not hear of it again. */
-const VIEWPORT_THRESHOLD_STEPS = [0, 0.01] as const;
+/** Keep video observers cheap; we only need enter/exit state for mount/playback. */
+const VIEWPORT_THRESHOLD_STEPS = [0] as const;
 
 function useIntersectionState<T extends HTMLElement>(
   ref: RefObject<T | null>,
@@ -366,28 +365,17 @@ function ProjectMediaInner({
     releaseVideoSlotRef.current?.();
   }, []);
   const ready = media.kind === "video" ? posterReady || videoReady : assetReady;
-  /* New to the visitor, it stays a wash of its colours until it is on screen (see `lib/mediaDissolve`). */
-  const [known] = useState(() => hasSeenMedia(activeAsset.src));
+  /* Had it loaded before, there is nothing to wait for (see `lib/mediaDissolve`). */
   const [readyOnMount] = useState(ready);
-  const { hasIntersected: hasArrived } = useIntersectionState(rootRef, {
-    enabled: !known && !reducedMotion,
-  });
-  const revealed = ready && (known || reducedMotion || hasArrived);
-  const dissolves = !(known && readyOnMount);
 
   useLayoutEffect(() => {
     const root = rootRef.current;
-    if (!root || !revealed) {
+    if (!root || !ready || readyOnMount || !activeAsset.tone) {
       return undefined;
     }
 
-    const markSeen = () => markMediaSeen(activeAsset.src);
-    const stop = dissolves && activeAsset.tone
-      ? dissolveTone(root, activeAsset.tone, styles.dissolve, markSeen)
-      : undefined;
-    if (!stop) markSeen();
-    return stop;
-  }, [activeAsset.src, activeAsset.tone, dissolves, revealed]);
+    return dissolveTone(root, activeAsset.tone, styles.dissolve);
+  }, [activeAsset.tone, ready, readyOnMount]);
 
   useEffect(() => {
     if (!showVideo) {
@@ -475,7 +463,6 @@ function ProjectMediaInner({
       data-media-width={activeAsset.width}
       data-media-height={activeAsset.height}
       data-instant-clip={instantClip ? "true" : undefined}
-      data-revealed={revealed ? "true" : "false"}
       data-video-ready={videoReady ? "true" : "false"}
     >
       {activeAsset.tone ? (

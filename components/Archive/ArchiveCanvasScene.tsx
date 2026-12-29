@@ -14,7 +14,7 @@ import {
 import * as THREE from "three";
 import type { ArchiveAssetKind, ArchiveEntry } from "@/content/archive/archive-data";
 import { archiveTones } from "@/content/archive/archive-tones";
-import { DISSOLVE_GLSL, DISSOLVE_MS, hasSeenMedia, markMediaSeen } from "@/lib/mediaDissolve";
+import { DISSOLVE_GLSL, DISSOLVE_MS } from "@/lib/mediaDissolve";
 import { useIsTouchDevice } from "@/lib/useIsTouchDevice";
 import styles from "./ArchiveCanvas.module.scss";
 import { archiveFocusDistance, nearestArchiveOccurrence } from "./archiveFocus";
@@ -34,8 +34,8 @@ const MOBILE_TOUCH_DRAG_MULTIPLIER = 1.3;
 const INITIAL_CAMERA_Z = 50;
 /** Must match `<Canvas camera={{ fov: … }}>` below so click-to-focus framing stays accurate. */
 const ARCHIVE_CAMERA_FOV = 85;
-/** How far a new picture has to be out of the haze to come in, or it has to stand still in it. */
-const SEEN_OPACITY = 0.4;
+/** From here on, coming out of the haze, what stands in for a picture counts as seen. */
+const SEEN_OPACITY = 0.1;
 const ARCHIVE_FOCUS_LAMBDA = 4.35;
 const ARCHIVE_FOCUS_COMPLETE_TOL = 0.075;
 const MAX_PLANE_CACHE = 256;
@@ -712,25 +712,13 @@ function MediaPlane({
     material.depthWrite = isFullyOpaque;
     mesh.visible = state.opacity > INVIS_THRESHOLD;
 
-    /* See `lib/mediaDissolve`: new, or waited for, the picture comes in once it can be made out. */
+    /* See `lib/mediaDissolve`: what was waited for comes in cell by cell, the rest is simply there. */
     const turned = cellsRef.current.uTurned;
-    const still = Math.abs(state.opacity - targetOpacity) < 0.002;
-    const inView = drawn && (state.opacity > SEEN_OPACITY || still);
 
     if (!isReady) {
-      if (inView) state.awaited = true;
-      return;
-    }
-
-    if (turned.value === 1) {
-      return;
-    }
-
-    if (turned.value === 0 && !state.awaited && hasSeenMedia(media.url)) {
-      turned.value = 1;
-    } else if (turned.value > 0 || inView) {
-      turned.value = Math.min(1, turned.value + (delta * 1000) / DISSOLVE_MS);
-      if (turned.value === 1) markMediaSeen(media.url);
+      if (drawn && state.opacity > SEEN_OPACITY) state.awaited = true;
+    } else if (turned.value < 1) {
+      turned.value = state.awaited ? Math.min(1, turned.value + (delta * 1000) / DISSOLVE_MS) : 1;
     }
   });
 
