@@ -69,9 +69,6 @@
 }
 
 .progressValue {
-  /* A gap in the glyph field: the figure walks right behind the number. */
-  padding: 0.45em 0.5em 0.4em;
-  background: var(--preloader-bg);
   color: var(--signal-color);
   font-family: var(--font-pixel-square-stack);
   font-size: clamp(0.55rem, 1.25vw, 0.9rem);
