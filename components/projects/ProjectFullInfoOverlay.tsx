@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, type CSSProperties } from "react";
+import { BookingButtonAscii } from "@/components/layout/Footer/BookingButtonAscii";
+import { GlitchText } from "@/components/motion/GlitchText/GlitchText";
 import { RevealLines } from "@/components/motion/RevealLines/RevealLines";
 import type { ProjectEntry } from "@/content/projects/types";
 import {
@@ -407,6 +409,8 @@ export function ProjectFullInfoOverlay({ project, contentVisible }: ProjectFullI
                     href={link.url}
                     className={styles.visitSiteLink}
                     data-project-reveal
+                    data-visible={contentVisible}
+                    aria-label={`${link.label} (opens in a new tab)`}
                     style={
                       {
                         "--link-token-index": get(`link${i}`),
@@ -415,7 +419,16 @@ export function ProjectFullInfoOverlay({ project, contentVisible }: ProjectFullI
                     target="_blank"
                     rel="noreferrer"
                   >
-                    {link.label}
+                    <BookingButtonAscii
+                      className={styles.visitSiteField}
+                      accent="--signal-color"
+                      clearance="text"
+                      quietQuery="(max-width: 48rem)"
+                      directional
+                      glitch
+                    />
+                    <GlitchText className={styles.visitSiteLabel} text={link.label} seed={51 + i * 7} />
+                    <GlitchText className={styles.visitSiteArrow} text="↗" seed={54 + i * 7} />
                   </a>
                 ))}
               </div>

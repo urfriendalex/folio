@@ -5,301 +5,6 @@
   padding: calc(var(--header-height) + 0.25rem) 0 var(--page-pad-bottom);
 }
 
-.stills {
-  display: grid;
-  box-sizing: border-box;
-  width: min(70rem, 100%);
-  margin: 0 auto;
-  gap: 1.5rem;
-  padding-bottom: 1.5rem;
-  transition:
-    opacity 220ms ease,
-    filter 280ms ease;
-}
-
-.still {
-  overflow: hidden;
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--surface-color) 58%, transparent);
-}
-
-/* Crossfade with immersive overlay close (~480ms on `.surface[data-variant="immersive"]`). */
-.still > * {
-  transition:
-    opacity 480ms var(--ease-reveal),
-    transform 820ms var(--ease-reveal);
-}
-
-.still[data-media-viewer-hidden="true"] {
-  pointer-events: none;
-}
-
-.still[data-media-viewer-hidden="true"] > * {
-  opacity: 0;
-}
-
-.stillMedia {
-  width: 100%;
-}
-
-.portraitFrame {
-  width: 100%;
-}
-
-.portraitMediaSurface {
-  width: 100%;
-}
-
-.fullscreenLink {
-  display: none;
-}
-
-.mobileMediaViewer {
-  position: relative;
-  width: 100%;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  overflow: visible;
-  touch-action: none;
-  user-select: none;
-}
-
-.mobileMediaViewer img {
-  -webkit-user-drag: none;
-}
-
-.mobileMediaStage {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: visible;
-  container-type: size;
-  container-name: mobile-media-viewer;
-}
-
-.mobileMediaReveal {
-  position: relative;
-  z-index: 2;
-  box-sizing: border-box;
-  width: min(100cqw, calc(100cqh * var(--pm-w) / var(--pm-h)));
-  height: auto;
-  max-width: 100%;
-  max-height: 100%;
-  aspect-ratio: var(--pm-w) / var(--pm-h);
-  overflow: visible;
-  display: grid;
-  place-items: center;
-  opacity: 0;
-  transform: translateY(0.3rem) scale(0.992);
-  transition:
-    opacity 220ms var(--ease-out),
-    transform 300ms var(--ease-out);
-  will-change: transform, opacity;
-}
-
-.mobileMediaOutgoing {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  margin: auto;
-  pointer-events: none;
-}
-
-.mobileMediaViewer[data-visible="true"] .mobileMediaReveal {
-  opacity: 1;
-  transform: none;
-}
-
-.mobileMediaSurface {
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  display: grid;
-  place-items: center;
-  touch-action: none;
-  transform: none;
-  transition: none;
-  will-change: transform;
-  backface-visibility: hidden;
-}
-
-/* Reuse the shared media grid loader with enough contrast for the immersive surface. */
-.mobileMediaPlaceholder {
-  --project-media-surface: rgb(8 8 8 / 0.94);
-  --project-media-grid: rgb(255 255 255 / 0.16);
-  --project-media-placeholder-cell: rgb(14 14 14 / 0.96);
-}
-
-.mediaViewerControls {
-  position: absolute;
-  bottom: max(env(safe-area-inset-bottom), clamp(0.7rem, 1.8vw, 1rem));
-  /* Keep glass and glyphs in the media's stacking context. */
-  z-index: auto;
-  display: inline-flex;
-  gap: 0.35rem;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.mediaViewerZoomControls {
-  left: max(env(safe-area-inset-left), clamp(0.7rem, 1.8vw, 1rem));
-}
-
-.mediaViewerNavigationControls {
-  right: max(env(safe-area-inset-right), clamp(0.7rem, 1.8vw, 1rem));
-}
-
-.mobileMediaViewer[data-visible="true"] .mediaViewerControls {
-  visibility: visible;
-  pointer-events: auto;
-}
-
-.mediaViewerControlButton {
-  appearance: none;
-  position: relative;
-  min-width: 2.5rem;
-  min-height: 2.5rem;
-  padding: 0 0.55rem;
-  border: 0;
-  /* Chromium isolates descendants under a non-round corner shape. */
-  corner-shape: round;
-  border-radius: var(--radius-panel-sm);
-  background: transparent;
-  color: white;
-  font-family: var(--font-pixel-square-stack);
-  font-size: 0.62rem;
-  letter-spacing: var(--tracking-label-sm);
-  text-transform: lowercase;
-  cursor: pointer;
-}
-
-/* A real sibling layer keeps Chromium blur and glyph blending independent. */
-.mediaViewerControlGlass {
-  position: absolute;
-  z-index: 3;
-  inset: 0;
-  border: 1px solid
-    color-mix(in srgb, var(--overlay-immersive-fg) 20%, transparent);
-  border-radius: inherit;
-  corner-shape: squircle;
-  background: color-mix(in srgb, var(--overlay-immersive-fg) 9%, transparent);
-  -webkit-backdrop-filter: var(--overlay-immersive-backdrop-filter);
-  backdrop-filter: var(--overlay-immersive-backdrop-filter);
-  pointer-events: none;
-  transition:
-    transform 120ms var(--ease-out),
-    background 140ms var(--ease-out),
-    border-color 140ms var(--ease-out);
-}
-
-/* Keep the visible control compact while preserving a 44px touch target. */
-.mediaViewerControlButton::after {
-  content: "";
-  position: absolute;
-  z-index: 4;
-  inset: -0.125rem;
-}
-
-.mediaViewerControlGlyph {
-  position: relative;
-  z-index: 3;
-  display: block;
-  color: white;
-  mix-blend-mode: difference;
-  transition:
-    transform 120ms var(--ease-out),
-    color 140ms var(--ease-out);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .mediaViewerControlButton:hover .mediaViewerControlGlass {
-    background: color-mix(in srgb, var(--overlay-immersive-fg) 15%, transparent);
-    border-color: color-mix(
-      in srgb,
-      var(--overlay-immersive-fg) 28%,
-      transparent
-    );
-  }
-}
-
-.mediaViewerControlButton:focus-visible:not(:where([data-input-modality="pointer"] *)) .mediaViewerControlGlass {
-  background: color-mix(in srgb, var(--overlay-immersive-fg) 15%, transparent);
-  border-color: color-mix(
-    in srgb,
-    var(--overlay-immersive-fg) 28%,
-    transparent
-  );
-}
-
-.mediaViewerControlButton:active .mediaViewerControlGlass,
-.mediaViewerControlButton:active .mediaViewerControlGlyph {
-  transform: scale(0.96);
-}
-
-.mediaViewerControlButton:disabled {
-  cursor: default;
-}
-
-.mediaViewerControlButton:disabled .mediaViewerControlGlass {
-  border-color: color-mix(
-    in srgb,
-    var(--overlay-immersive-fg) 10%,
-    transparent
-  );
-  background: color-mix(
-    in srgb,
-    var(--overlay-immersive-fg) 4%,
-    transparent
-  );
-}
-
-.mediaViewerControlButton:disabled .mediaViewerControlGlyph {
-  color: rgb(255 255 255 / 0.34);
-}
-
-.mediaViewerPosition {
-  position: fixed;
-  top: calc(0.1rem + (var(--header-height) - 2.2rem) / 2);
-  left: max(var(--content-padding-inline), 0.8rem);
-  z-index: 3;
-  display: inline-flex;
-  align-items: center;
-  min-height: 2rem;
-  margin: 0;
-  color: color-mix(in srgb, var(--signal-color) 76%, var(--fg-color));
-  font-family: var(--font-pixel-square-stack);
-  font-size: 0.54rem;
-  line-height: 1;
-  letter-spacing: var(--tracking-label-sm);
-  opacity: 0;
-  transform: translateY(0.3rem);
-  pointer-events: none;
-  transition:
-    opacity 220ms var(--ease-out),
-    transform 280ms var(--ease-out);
-}
-
-.mobileMediaViewer[data-visible="true"] .mediaViewerPosition {
-  opacity: 1;
-  transform: translateY(0);
-  transition-delay: 140ms;
-}
-
-.mobileMediaTrigger {
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.mobileMediaTrigger:focus-visible:not(:where([data-input-modality="pointer"] *)) {
-  outline: var(--focus-ring);
-  outline-offset: 2px;
-}
-
 .loadingStills {
   min-height: calc(100svh - var(--header-height) - var(--page-pad-bottom));
 }
@@ -326,121 +31,25 @@
   color: color-mix(in srgb, var(--project-toolbar-text) 66%, transparent);
 }
 
-@media (max-width: 48rem) {
-  .portraitStill {
-    padding: clamp(0.65rem, 2vw, 0.9rem);
-    background: color-mix(in srgb, var(--fg-color) 4%, var(--bg-color));
-  }
-
-  /* Match desktop squeeze: cap width so tall assets don’t dominate the viewport. */
-  .portraitFrame {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    width: 100%;
-    min-width: 0;
-  }
-
-  .portraitMediaSurface {
-    box-sizing: border-box;
-    aspect-ratio: var(--pm-w) / var(--pm-h);
-    width: min(
-      100%,
-      20rem,
-      calc(min(68svh, 30rem) * var(--pm-w) / var(--pm-h))
-    );
-    max-width: 100%;
-    margin-inline: auto;
-    height: auto;
-    border-radius: var(--radius-panel-md);
-    overflow: hidden;
-    display: grid;
-    place-items: center;
-    touch-action: manipulation;
-  }
-}
-
-@media (min-width: 48.001rem) {
-  .portraitStill {
-    padding: clamp(0.9rem, 1.7vw, 1.25rem);
-    background: color-mix(in srgb, var(--fg-color) 4%, var(--bg-color));
-  }
-
-  .portraitFrame {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: minmax(0, 1fr) auto;
-    align-items: end;
-    justify-items: center;
-    gap: clamp(0.55rem, 1vw, 0.8rem);
-    min-height: 0;
-    position: relative;
-  }
-
-  .portraitMediaSurface {
-    grid-column: 1 / -1;
-    width: min(20rem, 36vw);
-    max-width: 100%;
-    height: auto;
-    aspect-ratio: var(--pm-w) / var(--pm-h);
-    border-radius: var(--radius-panel-md);
-    overflow: hidden;
-    display: grid;
-    place-items: center;
-    touch-action: none;
-    transform: translate3d(
-        var(--portrait-media-x, 0),
-        var(--portrait-media-y, 0),
-        0
-      )
-      scale(var(--portrait-media-scale, 1));
-    transition: transform 150ms var(--ease-out);
-    transform-origin: center;
-  }
-
-  .portraitStill .stillMedia {
-    width: 100%;
-    height: 100%;
-    border-radius: var(--radius-panel-md);
-  }
-
-  .fullscreenLink {
-    appearance: none;
-    display: inline-block;
-    grid-column: 2;
-    align-self: end;
-    justify-self: end;
-    padding-bottom: 0.14em;
-    border: 0;
-    background: transparent;
-    color: var(--fg-color);
-    font-family: var(--font-pixel-square-stack);
-    font-size: 0.64rem;
-    letter-spacing: var(--tracking-label-sm);
-    line-height: 1.25;
-    text-transform: lowercase;
-    cursor: pointer;
-  }
-}
-
 .toolbarShell {
   --toolbar-sticky-inset: clamp(1.3rem, 3vw, 1.85rem);
-  --toolbar-block-height: clamp(3.35rem, 5.8vw, 3.95rem);
-  --toolbar-preview-height: clamp(10.75rem, 15.25vw, 12.75rem);
-  --toolbar-motion-expand: 520ms;
+  --toolbar-track-gap: 0.35rem;
+  --toolbar-block-height: 2.75rem;
+  --toolbar-preview-height: 10.5rem;
+  --toolbar-motion-expand: 400ms;
   --toolbar-motion-collapse: 280ms;
   /* No wait for per-char reverse — shell + grid collapse immediately with body fade */
   --toolbar-collapse-delay: 0ms;
   --toolbar-expand-ease: var(--ease-out);
   --toolbar-collapse-ease: var(--ease-move);
-  --toolbar-panel-p-inline: clamp(1rem, 1.9vw, 1.38rem);
-  --toolbar-panel-p-block-collapsed: 0.55rem;
-  --toolbar-panel-p-block-open: clamp(1.08rem, 2.05vw, 1.28rem);
-  --toolbar-panel-p-bottom-open: clamp(1.02rem, 1.95vw, 1.2rem);
-  --toolbar-expand-toggle: clamp(2rem, 4.2vw, 2.28rem);
+  --toolbar-panel-p-inline: 0.8rem;
+  --toolbar-panel-p-block-collapsed: 0.3rem;
+  --toolbar-panel-p-block-open: 0.8rem;
+  --toolbar-panel-p-bottom-open: 0.75rem;
+  --toolbar-expand-toggle: 1.75rem;
   position: sticky;
   bottom: calc(env(safe-area-inset-bottom, 0px) + var(--toolbar-sticky-inset));
-  width: min(58rem, 100%);
+  width: min(38rem, 100%);
   margin-inline: auto;
   height: var(--toolbar-preview-height);
   z-index: 450;
@@ -448,69 +57,59 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mobileMediaReveal,
-  .mediaViewerControls,
-  .mediaViewerPosition {
-    transition-duration: 85ms;
-  }
-
-  .mobileMediaReveal,
-  .mobileMediaViewer[data-visible="true"] .mobileMediaReveal {
-    transform: none;
-  }
-
-  .mediaViewerControls,
-  .mobileMediaViewer[data-visible="true"] .mediaViewerControls {
-    transform: none;
-  }
-
-  .mediaViewerPosition,
-  .mobileMediaViewer[data-visible="true"] .mediaViewerPosition {
-    transform: none;
-  }
-
-  .mediaViewerControlButton:active {
-    transform: none;
-  }
-
   .toolbarShell {
     --toolbar-motion-expand: 85ms;
     --toolbar-motion-collapse: 85ms;
     --toolbar-collapse-delay: 0ms;
   }
 
-  .stills {
-    transition: none;
-  }
-
-  .still > * {
-    transition:
-      opacity 85ms ease,
-      transform 820ms var(--ease-reveal);
-  }
-
   .expandToggle:active,
   .navButton:active {
     transform: none;
   }
-
-  .navButton[data-pending="true"]::before,
-  .navButton[data-pending="true"]::after {
-    animation: none;
-  }
-
-  .navButton[data-pending="true"]::before {
-    --nav-pending-angle: 210deg;
-  }
 }
 
+/* One low row at every width, with the same room for Previous as for Next. */
 .toolbarTrack {
+  --toolbar-nav-width: 6rem;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: var(--toolbar-nav-width) minmax(0, 1fr) var(--toolbar-nav-width);
   grid-template-areas: "prev panel next";
   height: 100%;
   align-items: end;
-  gap: 0.55rem;
+  gap: var(--toolbar-track-gap);
+  --part-move: var(--slide-in) var(--slide-in-ease) var(--slide-in-wait);
+}
+
+/* Making way for the overview or an opened picture, the bar comes apart: Previous leaves to the left, Next to
+   the right and the title down. `globals.scss` moves the bar itself, once they are gone. */
+@media (prefers-reduced-motion: no-preference) {
+  .navButton,
+  .toolbarCore {
+    translate: 0 0;
+  }
+
+  :global(html:is(.is-gallery-focus, .is-overlay-toolbar-out)) {
+    .toolbarTrack {
+      --part-move: var(--slide-out) var(--slide-out-ease);
+    }
+
+    .previousButton {
+      translate: calc(-50vw - 1rem) 0;
+    }
+
+    .nextButton {
+      translate: calc(50vw + 1rem) 0;
+    }
+  }
+
+  :global(html.is-gallery-focus) .toolbarCore {
+    translate: 0 var(--gallery-toolbar-exit-y, 100vh);
+  }
+
+  :global(html.is-overlay-toolbar-out) .toolbarCore {
+    translate: 0 var(--overlay-toolbar-exit-y, 100%);
+  }
 }
 
 .toolbarCore {
@@ -519,22 +118,40 @@
   height: var(--toolbar-block-height);
   min-width: 0;
   align-self: end;
+  position: relative;
   pointer-events: auto;
   --toolbar-motion-duration: var(--toolbar-motion-collapse);
   --toolbar-ease: var(--toolbar-collapse-ease);
-  transition: height var(--toolbar-motion-duration) var(--toolbar-ease);
-  transition-delay: 0ms;
+  transition:
+    translate var(--part-move),
+    height var(--toolbar-motion-duration) var(--toolbar-ease);
 }
 
 .toolbarCore[data-expanded="true"] {
   height: var(--toolbar-preview-height);
   --toolbar-motion-duration: var(--toolbar-motion-expand);
   --toolbar-ease: var(--toolbar-expand-ease);
-  transition-delay: 0ms;
 }
 
-.toolbarCore:not([data-expanded="true"]) {
-  transition-delay: var(--toolbar-collapse-delay, 0ms);
+/*
+ * The panel's shadow, on a layer of its own. Safari clips a squircle's backdrop blur in the wrong place
+ * as soon as the same box paints anything outside itself, which left the panel half blurred. So a glass
+ * box here never has an outer shadow, an outline or overflowing children: a layer below it does.
+ */
+.toolbarCore::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  corner-shape: squircle;
+  border-radius: var(--project-toolbar-panel-radius);
+  box-shadow: var(--project-toolbar-panel-shadow);
+  pointer-events: none;
+  transition: box-shadow var(--toolbar-motion-duration, 380ms)
+    var(--toolbar-ease, var(--ease-out-strong));
+}
+
+.toolbarCore[data-expanded="true"]::before {
+  box-shadow: var(--project-toolbar-panel-shadow-strong);
 }
 
 .toolbarPanel {
@@ -548,16 +165,14 @@
   min-height: var(--toolbar-block-height);
   padding: var(--toolbar-panel-p-block-collapsed) var(--toolbar-panel-p-inline)
     var(--toolbar-panel-p-block-collapsed);
-  border: 1px solid var(--project-toolbar-border);
   corner-shape: squircle;
   border-radius: var(--project-toolbar-panel-radius);
-  background: var(--project-toolbar-block-bg);
-  box-shadow: var(--project-toolbar-panel-shadow);
-  backdrop-filter: var(--project-toolbar-panel-backdrop);
+  background: color-mix(in srgb, var(--bg-color) var(--project-glass), transparent);
+  box-shadow: var(--project-toolbar-panel-highlight);
+  -webkit-backdrop-filter: var(--project-glass-filter);
+  backdrop-filter: var(--project-glass-filter);
   transition:
     background var(--toolbar-motion-duration, 380ms)
-      var(--toolbar-ease, var(--ease-out-strong)),
-    border-color var(--toolbar-motion-duration, 380ms)
       var(--toolbar-ease, var(--ease-out-strong)),
     box-shadow var(--toolbar-motion-duration, 380ms)
       var(--toolbar-ease, var(--ease-out-strong)),
@@ -570,9 +185,8 @@
   padding: var(--toolbar-panel-p-block-open) var(--toolbar-panel-p-inline)
     var(--toolbar-panel-p-bottom-open);
   transition-delay: 0ms;
-  border-color: var(--project-toolbar-border-strong);
-  background: var(--project-toolbar-block-bg);
-  box-shadow: var(--project-toolbar-panel-shadow-strong);
+  background: color-mix(in srgb, var(--bg-color) var(--project-glass-open), transparent);
+  box-shadow: var(--project-toolbar-panel-highlight-strong);
 }
 
 .toolbarCore:not([data-expanded="true"]) .toolbarPanel {
@@ -584,8 +198,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   flex: 1 1 auto;
   min-height: calc(
-    var(--toolbar-block-height) - 2 * var(--toolbar-panel-p-block-collapsed) -
-      0.125rem
+    var(--toolbar-block-height) - 2 * var(--toolbar-panel-p-block-collapsed)
   );
   align-content: center;
   align-items: center;
@@ -630,23 +243,29 @@
 
 .expandToggle {
   appearance: none;
+  position: relative;
   flex: 0 0 auto;
+  margin-right: -0.2rem;
   width: var(--toolbar-expand-toggle);
   height: var(--toolbar-expand-toggle);
-  border: 1px solid var(--project-toolbar-border);
+  border: 0;
   border-radius: var(--project-toolbar-toggle-radius);
   padding: 0;
-  background: var(--project-toolbar-block-bg);
-  backdrop-filter: var(--project-toolbar-toggle-backdrop);
+  background: color-mix(in srgb, var(--bg-color) 40%, transparent);
   color: var(--project-toolbar-text);
   display: grid;
   place-items: center;
   transition:
     background var(--toolbar-motion-duration, 380ms)
       var(--toolbar-ease, var(--ease-out-strong)),
-    border-color var(--toolbar-motion-duration, 380ms)
-      var(--toolbar-ease, var(--ease-out-strong)),
     transform 180ms var(--ease-out-strong);
+}
+
+/* 44px for a finger. */
+.expandToggle::after {
+  content: "";
+  position: absolute;
+  inset: -0.5rem;
 }
 
 .expandToggle:active {
@@ -661,16 +280,25 @@
   align-self: start;
 }
 
-.expandToggle:hover,
+@mixin expand-toggle-lit {
+  background: color-mix(in srgb, var(--bg-color) 80%, transparent);
+}
+
+/* A tap leaves a phone "hovering" over what it hit, so the button would stay lit. */
+@media (hover: hover) and (pointer: fine) {
+  .expandToggle:hover {
+    @include expand-toggle-lit;
+  }
+}
+
 .expandToggle:focus-visible:not(:where([data-input-modality="pointer"] *)) {
-  background: var(--project-toolbar-block-bg-hover);
-  border-color: var(--project-toolbar-border-strong);
+  @include expand-toggle-lit;
 }
 
 .expandGlyph {
   position: relative;
-  width: 0.82rem;
-  height: 0.82rem;
+  width: 0.7rem;
+  height: 0.7rem;
 }
 
 .expandGlyph::before,
@@ -861,7 +489,7 @@
   min-height: 0;
   flex: 0 0 auto;
   margin-top: auto;
-  padding-top: 0.95rem;
+  padding-top: 0.6rem;
   padding-bottom: 0;
   gap: 0.65rem 1rem;
   overflow: visible;
@@ -930,18 +558,6 @@ button.toolbarAction {
   font-weight: 400;
 }
 
-@property --nav-pending-angle {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-
-@keyframes nav-pending-spin {
-  to {
-    --nav-pending-angle: 360deg;
-  }
-}
-
 .navButton {
   appearance: none;
   cursor: pointer;
@@ -953,17 +569,16 @@ button.toolbarAction {
   height: var(--toolbar-block-height);
   min-height: var(--toolbar-block-height);
   align-self: end;
-  overflow: hidden;
-  padding: 0.55rem 0.72rem;
-  border: 1px solid var(--project-toolbar-border);
-  corner-shape: squircle;
+  padding: 0;
+  border: 0;
+  /* Chromium isolates descendants under a non-round corner shape. */
+  corner-shape: round;
   border-radius: var(--project-toolbar-panel-radius);
-  background: var(--project-toolbar-block-bg);
+  background: none;
   box-shadow: var(--project-toolbar-panel-shadow);
-  backdrop-filter: var(--project-toolbar-panel-backdrop);
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: center;
   pointer-events: auto;
   color: var(--project-toolbar-text);
   font-family: var(--font-body-stack);
@@ -972,21 +587,53 @@ button.toolbarAction {
   letter-spacing: -0.015em;
   text-transform: uppercase;
   transition:
-    background 220ms var(--ease-out),
-    border-color 220ms var(--ease-out),
+    translate var(--part-move),
     box-shadow 280ms var(--ease-reveal),
     transform 150ms var(--ease-out);
+}
+
+/* The button's glass, below its label and its pending ring; the shadow stays on the button itself. */
+.navGlass {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  border-radius: inherit;
+  corner-shape: squircle;
+  background: color-mix(in srgb, var(--bg-color) var(--project-glass), transparent);
+  box-shadow: var(--project-toolbar-panel-highlight);
+  -webkit-backdrop-filter: var(--project-glass-filter);
+  backdrop-filter: var(--project-glass-filter);
+  pointer-events: none;
+  transition:
+    background 220ms var(--ease-out),
+    box-shadow 280ms var(--ease-reveal);
 }
 
 .navButton:active {
   transform: scale(0.96);
 }
 
-.navButton:hover,
-.navButton:focus-visible:not(:where([data-input-modality="pointer"] *)) {
-  background: var(--project-toolbar-block-bg-hover);
-  border-color: var(--project-toolbar-border-strong);
+@mixin nav-button-lit {
   box-shadow: var(--project-toolbar-panel-shadow-strong);
+
+  .navGlass {
+    background: color-mix(in srgb, var(--bg-color) var(--project-glass-lit), transparent);
+    box-shadow: var(--project-toolbar-panel-highlight-strong);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .navButton:hover {
+    @include nav-button-lit;
+  }
+}
+
+/* The ring sits on the glass: around the button it would be page ink on whatever the picture is. */
+.navButton:focus-visible:not(:where([data-input-modality="pointer"] *)) {
+  @include nav-button-lit;
+
+  outline: var(--focus-ring);
+  outline-offset: -5px;
 }
 
 .navButton:disabled,
@@ -999,52 +646,25 @@ button.toolbarAction {
 }
 
 .navButton[data-pending="true"] {
-  overflow: visible;
-  background: var(--project-toolbar-block-bg-hover);
-  border-color: transparent;
   box-shadow: var(--project-toolbar-panel-shadow-strong);
 }
 
-.navButton[data-pending="true"]::before,
-.navButton[data-pending="true"]::after {
-  content: "";
+.navButton[data-pending="true"] .navGlass {
+  background: color-mix(in srgb, var(--bg-color) var(--project-glass-lit), transparent);
+  box-shadow: var(--project-toolbar-panel-highlight-strong);
+}
+
+/* While the next page is on its way, a thin line runs round the edge of the glass. Only a transform moves, so
+   it keeps going while that page is being put together. */
+.navWait {
   position: absolute;
-  pointer-events: none;
-  border-radius: inherit;
-  corner-shape: inherit;
-  animation: nav-pending-spin 1.05s linear infinite;
-}
-
-.navButton[data-pending="true"]::after {
-  z-index: -1;
-  inset: -0.45rem;
-  background: conic-gradient(
-    from var(--nav-pending-angle),
-    transparent 0deg,
-    transparent 250deg,
-    color-mix(in srgb, var(--signal-color) 0%, transparent) 290deg,
-    color-mix(in srgb, var(--signal-color) 72%, transparent) 338deg,
-    transparent 360deg
-  );
-  filter: blur(11px);
-  opacity: 0.8;
-}
-
-.navButton[data-pending="true"]::before {
-  z-index: 1;
-  box-sizing: border-box;
   inset: 0;
-  padding: 1.5px;
-  background: conic-gradient(
-    from var(--nav-pending-angle),
-    color-mix(in srgb, var(--signal-color) 18%, transparent) 0deg,
-    transparent 70deg,
-    transparent 230deg,
-    color-mix(in srgb, var(--signal-color) 0%, transparent) 270deg,
-    var(--signal-color) 328deg,
-    #ff9a9a 348deg,
-    var(--signal-color) 360deg
-  );
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 1px;
+  border-radius: inherit;
+  corner-shape: squircle;
+  background: color-mix(in srgb, var(--fg-color) 14%, transparent);
   -webkit-mask:
     linear-gradient(#000 0 0) content-box,
     linear-gradient(#000 0 0);
@@ -1053,19 +673,50 @@ button.toolbarAction {
     linear-gradient(#000 0 0) content-box,
     linear-gradient(#000 0 0);
   mask-composite: exclude;
+  pointer-events: none;
+}
+
+.navWait::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 150%;
+  aspect-ratio: 1;
+  background: conic-gradient(transparent 200deg, var(--fg-color) 350deg, transparent 360deg);
+  transform: translate(-50%, -50%);
+  animation: nav-wait-turn 1.2s linear infinite;
+}
+
+@keyframes nav-wait-turn {
+  /* Spelled out: without it Safari sees no difference between the start and a full turn. */
+  from {
+    transform: translate(-50%, -50%) rotate(0turn);
+  }
+
+  to {
+    transform: translate(-50%, -50%) rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .navWait::before {
+    animation: none;
+  }
 }
 
 .page[data-nav-pending="true"] {
   cursor: progress;
 }
 
-.page[data-nav-pending="true"] .stills {
-  opacity: 0.64;
-  filter: blur(5px);
-}
-
 .page[data-nav-pending="true"] .toolbarShell {
   cursor: progress;
+}
+
+/* While the page as a whole is see-through, Safari draws no backdrop blur: a clear glass would show the
+   picture below it sharp, behind the label. */
+:global(html:is(.route-pending, .route-entering, .page-fading)) :is(.navGlass, .toolbarPanel) {
+  background: color-mix(in srgb, var(--bg-color) 94%, transparent);
 }
 
 .previousButton {
@@ -1086,67 +737,32 @@ button.toolbarAction {
 
 @media (max-width: 48rem) {
   .page {
-    --page-pad-bottom: clamp(7rem, 17vh, 9rem);
+    --page-pad-bottom: clamp(5.5rem, 13vh, 7rem);
     padding-bottom: var(--page-pad-bottom);
   }
 
-  .stills {
-    padding-inline: clamp(0.65rem, 4vw, 1rem);
-  }
-
   .toolbarShell {
-    --toolbar-track-gap: 0.4rem;
-    width: calc(100% - 2 * var(--toolbar-track-gap));
-    height: calc(
-      var(--toolbar-preview-height) + var(--toolbar-block-height) +
-        var(--toolbar-track-gap)
-    );
     --toolbar-sticky-inset: clamp(1.2rem, 3.1vw, 1.55rem);
-    --toolbar-panel-p-inline: clamp(0.82rem, 3.4vw, 1.05rem);
-    --toolbar-panel-p-block-collapsed: 0.58rem;
-    --toolbar-panel-p-block-open: clamp(0.88rem, 2.6vw, 1rem);
-    --toolbar-panel-p-bottom-open: clamp(0.8rem, 2.4vw, 0.95rem);
-    --toolbar-expand-toggle: clamp(2.05rem, 5vw, 2.35rem);
+    --toolbar-panel-p-inline: 0.7rem;
+    width: calc(100% - 0.9rem);
   }
 
   .toolbarTrack {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-areas:
-      "panel panel"
-      "prev next";
-    /* Fixed rows: panel row reserves preview height so the core grows upward (align-self: end), not down over the nav */
-    grid-template-rows: var(--toolbar-preview-height) var(
-        --toolbar-block-height
-      );
-    align-items: stretch;
-    gap: var(--toolbar-track-gap);
+    --toolbar-nav-width: 4.6rem;
   }
 
-  .toolbarPanel {
-    padding: var(--toolbar-panel-p-block-collapsed)
-      var(--toolbar-panel-p-inline) var(--toolbar-panel-p-block-collapsed);
-  }
-
-  .toolbarCore {
-    width: 100%;
-  }
-
-  .toolbarCore[data-expanded="true"] .toolbarPanel {
-    padding: var(--toolbar-panel-p-block-open) var(--toolbar-panel-p-inline)
-      var(--toolbar-panel-p-bottom-open);
+  .previousButton,
+  .nextButton {
+    font-size: 0.6rem;
   }
 
   .toolbarCopy h1 {
-    font-size: 0.8rem;
+    font-size: 0.76rem;
   }
 
   .toolbarDescription {
     max-width: none;
     font-size: 0.76rem;
-  }
-
-  .still {
-    border-radius: var(--radius-panel-md);
   }
 
   .loadingStill {
@@ -1159,19 +775,23 @@ button.toolbarAction {
   }
 }
 
-@media (max-width: 30rem) {
+/* The longest titles still fit on the narrowest phones. */
+@media (max-width: 22.5rem) {
   .toolbarShell {
-    --toolbar-track-gap: 0.45rem;
+    --toolbar-track-gap: 0.25rem;
+    --toolbar-panel-p-inline: 0.45rem;
   }
 
-  .navButton {
-    width: 100%;
-    padding-inline: 0.68rem;
-    font-size: 0.72rem;
+  .toolbarTrack {
+    --toolbar-nav-width: 3.7rem;
   }
 
   .previousButton,
   .nextButton {
-    font-size: 0.65rem;
+    font-size: 0.54rem;
+  }
+
+  .toolbarCopy h1 {
+    font-size: 0.66rem;
   }
 }

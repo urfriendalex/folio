@@ -78,7 +78,7 @@ export function ProjectCard({
       staggerIndex={staggerIndexOffset + index}
       staggerStepMs={72}
     >
-      <article className={styles.card} ref={cardRef}>
+      <article className={styles.card} ref={cardRef} data-gallery-flight-card={project.slug}>
         <ExploreMediaLink href={projectHref} ariaLabel={`${project.title}, explore project`}>
           <ProjectMedia
             media={thumbnailMedia}

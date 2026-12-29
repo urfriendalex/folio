@@ -189,7 +189,7 @@ function settleGhostMedia(source: HTMLElement, ghost: HTMLElement) {
   }
 
   const live = source.querySelectorAll("video");
-  ghost.querySelectorAll("canvas").forEach((canvas, index) => {
+  ghost.querySelectorAll<HTMLCanvasElement>("canvas:not([data-media-dissolve])").forEach((canvas, index) => {
     const video = live[index];
     if (!video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth) {
       return;
@@ -2442,7 +2442,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
                       fit="contain"
                       sizes={PROJECT_INDEX_PREVIEW_IMAGE_SIZES}
                       loading="eager"
-                      reveal="instant"
+                      instantClip
                       holdVideo
                     />
                   </span>
@@ -2457,7 +2457,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
                     sizes={PROJECT_INDEX_PREVIEW_IMAGE_SIZES}
                     imagePreload
                     loading="eager"
-                    reveal="instant"
+                    instantClip
                     videoDelayMs={PREVIEW_VIDEO_DWELL_MS}
                   />
                 </span>
@@ -2490,7 +2490,7 @@ export function ProjectsIndex({ projects }: ProjectsIndexProps) {
                 sizes={PROJECT_INDEX_PREVIEW_IMAGE_SIZES}
                 imagePreload
                 loading="eager"
-                reveal="instant"
+                instantClip
                 videoDelayMs={PREVIEW_VIDEO_DWELL_MS}
               />
             </div>,

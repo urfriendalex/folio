@@ -92,6 +92,9 @@ const LOCKED_ROOT_CLASSES = [
   "is-overlay-open",
   "is-fullscreen-route",
   "is-archive-route",
+  /* Project gallery focus mode: the page holds still while one item fills the screen; the gallery
+     moves between items itself with `scrollTo({ force: true })`. */
+  "is-gallery-focus",
 ];
 
 function shouldPauseSmoothScroll(root: HTMLElement) {

@@ -6,6 +6,12 @@
   initial-value: 0;
 }
 
+@property --cue-squeeze {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
 :root {
   /* —— Motion tokens ——————————————————————————————————————————————————————
      Pick by intent, not by look. Mirrored for JS (WAAPI/GSAP) in `lib/motion.ts`.
@@ -21,6 +27,7 @@
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1); /* strong, deliberate on-screen travel */
   --ease-draw: cubic-bezier(0.5, 0, 0.2, 1); /* traced strokes and rules: pen lands, then glides to rest */
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1); /* iOS-like drawer / sheet */
+  --ease-settle: cubic-bezier(0.25, 0.3, 0.15, 1); /* a spring let go from rest: no push at the start, long settle */
   --ease-spring-press: var(--ease-out); /* release after :active (spring below where supported) */
 
   /* Duration */
@@ -33,6 +40,19 @@
   --duration-reveal-move: 720ms; /* scroll-reveal transform / line masks */
   --duration-draw: 820ms; /* stroke traces (frames, short rules) */
   --duration-draw-long: 1000ms; /* full-bleed rules */
+
+  /* Whole bars leaving the screen and coming back: the header, the project bar, the gallery's controls.
+     They pick up speed instead of starting at full tilt: most of the way out is past the edge, so a fast
+     start was over in three or four frames. What arrives waits until what leaves is nearly gone. */
+  --slide-out-ease: var(--ease-draw);
+  --slide-out: 460ms;
+  --slide-out-small: 360ms;
+  --slide-in-ease: var(--ease-settle);
+  --slide-in: 580ms;
+  --slide-in-small: 540ms;
+  --slide-in-wait: 40ms;
+  --slide-in-wait-small: 90ms;
+  --slide-fade: 260ms;
 
   /* Focus: one quiet keyboard mark everywhere (no heavy 2px boxes). */
   --focus-ring: 1px dotted currentColor;
@@ -47,8 +67,6 @@
   --reveal-rise: 0.75rem; /* scroll-reveal travel; small, never from far away */
 
   --project-media-video-fade-duration: 200ms;
-  --project-media-grid-fade-duration: 260ms;
-  --project-media-grid-trail-duration: 640ms;
   --font-body-stack: var(--font-body), "Avenir Next", "Segoe UI", sans-serif;
   --font-mono-stack: var(--font-geist-mono), "SFMono-Regular", "Menlo", "Consolas", monospace;
   --font-pixel-stack: var(--font-geist-pixel-grid), monospace;
@@ -135,23 +153,24 @@
   --overlay-immersive-backdrop: rgb(247 246 242 / 0.74);
   --overlay-immersive-scrim: rgb(247 246 242);
   --overlay-immersive-backdrop-filter: blur(22px) saturate(108%);
-  --project-toolbar-border: var(--surface-outline);
-  --project-toolbar-border-strong: var(--surface-outline-strong);
-  --project-toolbar-block-bg: color-mix(in srgb, var(--surface-strong) 90%, var(--bg-color));
-  --project-toolbar-block-bg-hover: color-mix(in srgb, var(--surface-strong) 98%, var(--bg-color));
   --project-toolbar-text: var(--fg-color);
   --project-toolbar-muted: var(--muted-color);
+  /* Glass of the project bar and of an opened gallery item's controls. The shares are page colour over
+     whatever passes below: 50% (light) and 60% (dark) are the least that keep the labels at 4.5:1 there. */
+  --project-glass: 52%;
+  --project-glass-lit: 80%;
+  --project-glass-open: 82%; /* the opened bar, which holds small grey text */
+  --project-glass-spent: 34%;
+  --project-glass-filter: blur(24px) saturate(200%);
   /* Shared rail geometry for the project view glyphs and mobile hero ASCII. */
   --project-view-button-frame-width: 2.6rem;
   --project-view-glyph-rail-inset: 0.65rem;
   --project-toolbar-panel-shadow:
-    0 0.85rem 2rem color-mix(in srgb, var(--fg-color) 8%, transparent),
-    inset 0 1px 0 color-mix(in srgb, white 30%, transparent);
+    0 0.85rem 2rem color-mix(in srgb, var(--fg-color) 8%, transparent);
+  --project-toolbar-panel-highlight: inset 0 1px 0 color-mix(in srgb, white 30%, transparent);
   --project-toolbar-panel-shadow-strong:
-    0 1rem 2.4rem color-mix(in srgb, var(--fg-color) 11%, transparent),
-    inset 0 1px 0 color-mix(in srgb, white 34%, transparent);
-  --project-toolbar-panel-backdrop: blur(var(--blur-glass-lg));
-  --project-toolbar-toggle-backdrop: blur(var(--blur-glass-lg)) saturate(130%);
+    0 1rem 2.4rem color-mix(in srgb, var(--fg-color) 11%, transparent);
+  --project-toolbar-panel-highlight-strong: inset 0 1px 0 color-mix(in srgb, white 34%, transparent);
   --project-toolbar-panel-radius: var(--radius-panel-sm);
   --project-toolbar-toggle-radius: calc(var(--radius-panel-sm) / 2);
   /* Win98-style bevels + gray — shared by footer taskbar, Start menus, 404 dialog */
@@ -259,6 +278,7 @@
     --ease-reveal: linear(0, 0.016 0.6%, 0.046 1.7%, 0.087 3.2%, 0.137 4.9%, 0.194 6.8%, 0.257 8.9%, 0.324 11.3%, 0.393 13.8%, 0.462 16.4%, 0.528 19.2%, 0.592 22.2%, 0.651 25.3%, 0.705 28.5%, 0.753 31.9%, 0.795 35.4%, 0.832 38.9%, 0.864 42.7%, 0.891 46.5%, 0.913 50.4%, 0.932 54.4%, 0.947 58.6%, 0.959 62.8%, 0.968 67.1%, 0.976 71.6%, 0.982 76.1%, 0.986 80.7%, 0.99 85.4%, 0.992 90.2%, 0.995 95%, 1);
     --ease-out-strong: linear(0, 0.03 0.6%, 0.084 1.7%, 0.149 3.2%, 0.22 4.9%, 0.294 6.8%, 0.369 8.9%, 0.441 11.3%, 0.509 13.8%, 0.574 16.4%, 0.633 19.2%, 0.686 22.2%, 0.734 25.3%, 0.777 28.5%, 0.814 31.9%, 0.846 35.4%, 0.874 38.9%, 0.897 42.7%, 0.917 46.5%, 0.933 50.4%, 0.946 54.4%, 0.957 58.6%, 0.967 62.8%, 0.974 67.1%, 0.98 71.6%, 0.984 76.1%, 0.988 80.7%, 0.991 85.4%, 0.993 90.2%, 0.995 95%, 1);
     --ease-move: linear(0, 0.023 0.6%, 0.065 1.7%, 0.118 3.2%, 0.178 4.9%, 0.244 6.8%, 0.312 8.9%, 0.382 11.3%, 0.45 13.8%, 0.516 16.4%, 0.579 19.2%, 0.637 22.2%, 0.691 25.3%, 0.739 28.5%, 0.782 31.9%, 0.819 35.4%, 0.851 38.9%, 0.879 42.7%, 0.903 46.5%, 0.922 50.4%, 0.938 54.4%, 0.951 58.6%, 0.962 62.8%, 0.971 67.1%, 0.977 71.6%, 0.983 76.1%, 0.987 80.7%, 0.99 85.4%, 0.993 90.2%, 0.995 95%, 1);
+    --ease-settle: linear(0, 0.003 1%, 0.017 2.6%, 0.047 4.5%, 0.092 6.6%, 0.15 8.9%, 0.219 11.4%, 0.293 14%, 0.37 16.8%, 0.447 19.7%, 0.521 22.7%, 0.59 25.8%, 0.653 29%, 0.71 32.3%, 0.76 35.7%, 0.803 39.2%, 0.84 42.8%, 0.872 46.5%, 0.897 50.2%, 0.919 54%, 0.936 57.8%, 0.95 61.8%, 0.962 65.8%, 0.97 69.9%, 0.977 74%, 0.983 78.2%, 0.987 82.4%, 0.99 86.7%, 0.993 91.1%, 0.995 95.5%, 1);
     /* Underdamped, bounce 0.2 (~1.5% overshoot): a pressed surface springs back. */
     --ease-spring-press: linear(0, 0.001 0.6%, 0.007 1.7%, 0.021 3.2%, 0.047 4.9%, 0.086 6.8%, 0.137 8.9%, 0.199 11.3%, 0.27 13.8%, 0.348 16.4%, 0.429 19.2%, 0.511 22.2%, 0.591 25.3%, 0.666 28.5%, 0.735 31.9%, 0.797 35.4%, 0.85 38.9%, 0.894 42.7%, 0.931 46.5%, 0.959 50.4%, 0.98 54.4%, 0.995 58.6%, 1.005 62.8%, 1.011 67.1%, 1.014 71.6%, 1.015 76.1%, 1.014 80.7%, 1.013 85.4%, 1.011 90.2%, 1.009 95%, 1);
   }
@@ -324,14 +344,13 @@
   --overlay-immersive-backdrop: rgb(4 4 6 / 0.78);
   --overlay-immersive-scrim: rgb(6 6 8);
   --overlay-immersive-backdrop-filter: blur(24px) saturate(112%);
-  --project-toolbar-block-bg: color-mix(in srgb, var(--surface-strong) 94%, black 6%);
-  --project-toolbar-block-bg-hover: color-mix(in srgb, var(--surface-strong) 100%, black 0%);
+  --project-glass: 60%;
   --project-toolbar-panel-shadow:
-    0 1rem 2.4rem rgb(0 0 0 / 0.28),
-    inset 0 1px 0 rgb(255 255 255 / 0.08);
+    0 1rem 2.4rem rgb(0 0 0 / 0.28);
+  --project-toolbar-panel-highlight: inset 0 1px 0 rgb(255 255 255 / 0.08);
   --project-toolbar-panel-shadow-strong:
-    0 1.2rem 2.8rem rgb(0 0 0 / 0.34),
-    inset 0 1px 0 rgb(255 255 255 / 0.1);
+    0 1.2rem 2.8rem rgb(0 0 0 / 0.34);
+  --project-toolbar-panel-highlight-strong: inset 0 1px 0 rgb(255 255 255 / 0.1);
   --taskbar-shell-shadow: drop-shadow(0 -2px 12px rgb(0 0 0 / 0.45));
   --taskbar-start-hover-brightness: 1.12;
   --taskbar-quick-hover-brightness: 1.1;
@@ -421,6 +440,23 @@ body {
   font-family: var(--font-body-stack);
   text-rendering: geometricPrecision;
   position: relative;
+}
+
+/* Behind the address bar of an iPhone, the page ends before the screen does: Safari fills the rest with the
+   colour of `html` and `body` together. At the very end that is the wordmark's strip, so it runs on down. The
+   page keeps its own colour on the shell. */
+@supports (-webkit-touch-callout: none) {
+  html.is-footer-end:not(.is-nav-open, .is-overlay-open) {
+    background: var(--fg-color);
+
+    body {
+      background: transparent;
+    }
+
+    [data-app-shell="true"] {
+      background: var(--bg-color);
+    }
+  }
 }
 
 ::selection {
@@ -556,6 +592,13 @@ html:has([data-archive-experience="true"]) [data-app-navbar-frost="true"] {
   display: none;
 }
 
+/* The pictures of a project run up behind an iPhone's clock. Safari paints that area in one flat colour
+   while anything is stuck to the top edge, even an empty box, so this one scrolls away with the page. The
+   blur strip itself is switched off in the navbar's styles. */
+html:has([data-project-gallery]) [data-app-navbar-frost="true"] {
+  position: relative;
+}
+
 html.is-work-index-route [data-app-navbar-frost="true"],
 html:has([data-work-index]) [data-app-navbar-frost="true"] {
   overflow: hidden;
@@ -631,10 +674,17 @@ html:has([data-archive-experience="true"]).is-overlay-open [data-app-navbar="tru
 /*
  * Keep the project toolbar composited while an overlay is open. Moving the existing glass surface
  * below the viewport avoids rebuilding its backdrop blur when the overlay closes.
+ * What is seen to move are its parts (`ProjectPage.module.scss`): the bar itself jumps once they are gone, and
+ * before they come back. It takes as long as they do, because the overlay lets go of the bar when that is over.
  */
 html [data-overlay-toolbar-slide="true"] {
   will-change: transform;
-  transition: transform 620ms var(--ease-reveal);
+  transition: transform calc(var(--slide-in-wait) + var(--slide-in)) steps(1, jump-start);
+}
+
+/* Off to the side is not further to scroll. */
+[data-app-main="true"]:has([data-overlay-toolbar-slide="true"]) {
+  overflow-x: clip;
 }
 
 html.is-overlay-toolbar-fixed [data-overlay-toolbar-slide="true"] {
@@ -649,28 +699,40 @@ html.is-overlay-toolbar-fixed [data-overlay-toolbar-slide="true"] {
 
 html.is-overlay-toolbar-out [data-overlay-toolbar-slide="true"] {
   transform: translate3d(0, calc(var(--overlay-toolbar-rest-y, 0px) + var(--overlay-toolbar-exit-y, 100%)), 0);
-  transition-duration: 560ms;
-  transition-timing-function: var(--ease-move);
+  transition: transform var(--slide-out) steps(1, jump-end);
 }
 
-/* Return from the nearest edge after the sticky boundary. Keep opacity/filter off
-   the toolbar ancestor so each glass button can still sample the page behind it. */
-html [data-overlay-toolbar-slide="true"][data-overlay-toolbar-detached="true"] {
-  transition: transform 280ms var(--ease-out);
+/* An opened gallery item: the page stays in place, so sliding out of view is all there is to do. */
+html.is-gallery-focus body {
+  touch-action: none;
 }
 
-html.is-overlay-toolbar-out [data-overlay-toolbar-slide="true"][data-overlay-toolbar-detached="true"] {
-  transition-duration: 220ms;
+/* The header has slid away, but its box is still there, over the gallery's own row. */
+html.is-gallery-focus [data-app-navbar="true"] {
+  pointer-events: none;
+}
+
+/* The footer lies above everything on the page, so it would cover an opened picture and the controls. */
+html.is-gallery-focus :is([data-app-footer="true"], [data-footer-wordmark-underlay="true"]) {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 160ms ease,
+    visibility 0ms linear 160ms;
+}
+
+html.is-gallery-focus [data-overlay-toolbar-slide="true"] {
+  transform: translate3d(0, var(--gallery-toolbar-exit-y, 100vh), 0);
+  transition: transform var(--slide-out) steps(1, jump-end);
 }
 
 @media (prefers-reduced-motion: reduce) {
   html [data-overlay-toolbar-slide="true"],
-  html [data-overlay-toolbar-slide="true"][data-overlay-toolbar-detached="true"] {
-    transition-duration: 85ms;
+  html:is(.is-overlay-toolbar-out, .is-gallery-focus) [data-overlay-toolbar-slide="true"] {
+    transition: transform 85ms;
   }
 
-  html.is-overlay-toolbar-out [data-overlay-toolbar-slide="true"],
-  html.is-overlay-toolbar-out [data-overlay-toolbar-slide="true"][data-overlay-toolbar-detached="true"] {
+  html.is-overlay-toolbar-out [data-overlay-toolbar-slide="true"] {
     transform: translate3d(0, var(--overlay-toolbar-rest-y, 0px), 0);
   }
 }

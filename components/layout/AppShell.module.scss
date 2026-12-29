@@ -78,6 +78,15 @@
   }
 }
 
+/* Card → project flight (`lib/gallery/flight.ts`): the clicked preview is lifted into a ghost above
+   `main`, and everything else fades out around it. Held at 0 through the route swap; the incoming
+   gallery removes the class and fades the new page in once it has taken the ghost. `!important` so
+   the route dim and the enter animation cannot bring the page back mid-flight. */
+:global(html.gallery-flight) .main {
+  opacity: 0 !important;
+  transition: opacity 260ms cubic-bezier(0.45, 0, 0.25, 1);
+}
+
 /* Cross-route Work/Contact links mount Home at the top before its target exists.
    Hold only that incoming Home paint until the immediate destination scroll is positioned. */
 :global(html.home-section-arrival-pending) .main:has(#work),

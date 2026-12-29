@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { galleryFlightRouteCommitted } from "@/lib/gallery/flight";
 import { watchLinkUnderlineLoading } from "@/lib/linkUnderlineLoading";
 import { setRoutePending } from "@/lib/useNavigationFlightLock";
 import { recordPathOnScreen } from "@/lib/workReturn";
@@ -20,7 +21,10 @@ export function RouteTransition() {
 
   useEffect(() => watchLinkUnderlineLoading(), []);
 
-  useEffect(() => recordPathOnScreen(pathname), [pathname]);
+  useEffect(() => {
+    recordPathOnScreen(pathname);
+    galleryFlightRouteCommitted(pathname);
+  }, [pathname]);
 
   useEffect(() => {
     /* Back/forward supersedes any pushed route; the popstate target may even be the current path. */

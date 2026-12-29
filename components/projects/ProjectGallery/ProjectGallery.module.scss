@@ -1,0 +1,468 @@
+/* Item boxes are the gallery's layout. With WebGL running they are empty: the stage (a fixed canvas in
+   the app shell) reads their rects every frame and draws the media over them, bent at the screen edges.
+   Without WebGL they hold the media themselves and this is a plain vertical gallery. */
+.gallery {
+  --gallery-width: min(58vw, 64rem);
+  --gallery-max-height: 76svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(2.25rem, 8vh, 5.5rem);
+  box-sizing: border-box;
+  width: 100%;
+  padding-block: 0 clamp(2rem, 8vh, 5rem);
+}
+
+@media (max-width: 48rem) {
+  .gallery {
+    --gallery-width: calc(100vw - 2 * var(--content-padding-inline));
+    --gallery-max-height: 70svh;
+    gap: clamp(1.5rem, 6vh, 3rem);
+  }
+}
+
+.item {
+  position: relative;
+  width: min(var(--gallery-width), calc(var(--gallery-max-height) * var(--pm-ar)));
+  aspect-ratio: var(--pm-w) / var(--pm-h);
+  margin: 0;
+  /* Read by the stage as the planes' corner radius; also clips the media in the DOM fallback. */
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+}
+
+@media (max-width: 48rem) {
+  .item {
+    border-radius: var(--radius-panel-md);
+  }
+}
+
+/* On a slow connection the renderer takes a while: until then the items stand there in their own colours.
+   Usually it is quicker than the delay, and they rise into an empty page. */
+.gallery[data-mode="pending"] .item::before,
+.gallery[data-tones="true"] .item::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--pm-tone) center / 100% 100% no-repeat;
+  animation: tone-in 240ms ease 500ms both;
+}
+
+/* The stage has the same colours in the same places, a few frames later. */
+.gallery[data-tones="true"] .item::before {
+  animation: tone-out 200ms ease 120ms both;
+}
+
+@keyframes tone-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes tone-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.itemMedia {
+  width: 100%;
+  height: 100%;
+}
+
+.itemButton {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.itemButton:disabled {
+  cursor: default;
+}
+
+.gallery[data-mode="dom"] .itemButton {
+  pointer-events: none;
+}
+
+.itemButton:focus-visible:not(:where([data-input-modality="pointer"] *)) {
+  outline: var(--focus-ring);
+  outline-offset: -3px;
+}
+
+/* ---------------------------------------------------------------------------------------------
+   Focus mode: a viewport layer that takes the gestures, with zoom and stepping at the bottom corners.
+   Where the header was, only words: which item this is, and the way back. Header and project toolbar
+   slide off the screen meanwhile.
+   --------------------------------------------------------------------------------------------- */
+/* No box: only there to hear of wheel turns and keys anywhere on what is inside. */
+.focusRoot {
+  display: contents;
+}
+
+.focusLayer {
+  position: fixed;
+  inset: 0;
+  /* Over the header (400), under the overlays (500). */
+  z-index: 401;
+  outline: none;
+  pointer-events: none;
+  touch-action: none;
+}
+
+.focusLayer[data-active="true"] {
+  pointer-events: auto;
+  cursor: zoom-out;
+}
+
+/* With a mouse the site's own cursor says what a click does (`useGalleryCue`), and hides this one. The browser's
+   magnifiers are only for a mouse on a touch screen, which does not get it. */
+@media (hover: hover) and (pointer: fine) {
+  .itemButton {
+    cursor: inherit;
+  }
+
+  .focusLayer[data-active="true"] {
+    cursor: default;
+  }
+
+  .focusLayer[data-cue-over-media="true"] {
+    cursor: none;
+  }
+}
+
+.controls {
+  --controls-side: max(env(safe-area-inset-left), env(safe-area-inset-right), var(--content-padding-inline));
+  position: fixed;
+  inset-inline: var(--controls-side);
+  /* Where the project toolbar was. */
+  bottom: calc(env(safe-area-inset-bottom, 0px) + clamp(1.3rem, 3vw, 1.85rem));
+  /* Nothing in the middle: Safari on an iPhone looks there for a toolbar, and finding one it paints the
+     area behind its address bar in one flat colour. */
+  display: flex;
+  justify-content: space-between;
+  gap: 0.35rem;
+  visibility: hidden;
+  pointer-events: none;
+  /* Holding a button on a phone would select its glyph. */
+  -webkit-user-select: none;
+  user-select: none;
+  transition: visibility 0s linear var(--slide-out-small);
+}
+
+.controls[data-visible="true"] {
+  visibility: visible;
+  transition: visibility 0s;
+}
+
+/* Each group comes in from its own side, and leaves that way. They slide rather than fade: glass has no blur
+   in a see-through parent. */
+.controlGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: default;
+  translate: calc(100% + var(--controls-side) + 1rem) 0;
+  transition: translate var(--slide-out-small) var(--slide-out-ease);
+}
+
+.controlGroup:first-child {
+  translate: calc(-100% - var(--controls-side) - 1rem) 0;
+}
+
+.controls[data-visible="true"] .controlGroup {
+  pointer-events: auto;
+  translate: 0 0;
+  transition: translate var(--slide-in-small) var(--slide-in-ease) var(--slide-in-wait-small);
+}
+
+.controlButton {
+  --control-glass: color-mix(in srgb, var(--bg-color) var(--project-glass), transparent);
+  --glyph-lean: none;
+  --glyph-push: none;
+  appearance: none;
+  position: relative;
+  /* All of them alike, and as tall as the project bar they stand in for. */
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  /* Chromium isolates descendants under a non-round corner shape. */
+  corner-shape: round;
+  border-radius: var(--radius-panel-sm);
+  background: transparent;
+  color: var(--fg-color);
+  font-family: var(--font-pixel-square-stack);
+  font-size: 0.62rem;
+  letter-spacing: var(--tracking-label-sm);
+  text-transform: lowercase;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.controlButton[data-motion] {
+  font-size: 0.8rem;
+  letter-spacing: 0;
+}
+
+.controlButton[data-motion="up"] {
+  --glyph-lean: translateY(-2px);
+  --glyph-push: translateY(-4px);
+}
+
+.controlButton[data-motion="down"] {
+  --glyph-lean: translateY(2px);
+  --glyph-push: translateY(4px);
+}
+
+.controlButton[data-motion="grow"] {
+  --glyph-lean: scale(1.2);
+  --glyph-push: scale(1.35);
+}
+
+.controlButton[data-motion="shrink"] {
+  --glyph-lean: scale(0.8);
+  --glyph-push: scale(0.65);
+}
+
+/* A real sibling layer keeps Chromium blur and glyph blending independent. */
+.controlGlass {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  border-radius: inherit;
+  corner-shape: squircle;
+  background: var(--control-glass);
+  -webkit-backdrop-filter: var(--project-glass-filter);
+  backdrop-filter: var(--project-glass-filter);
+  pointer-events: none;
+  transition:
+    transform 220ms var(--ease-out),
+    background 160ms var(--ease-out);
+}
+
+/* Keep the visible control compact while preserving a 44px touch target. */
+.controlButton::after {
+  content: "";
+  position: absolute;
+  z-index: 4;
+  inset: -0.125rem;
+}
+
+/* Over the page rather than a dark immersive backdrop, so the glyphs take the page's ink. */
+.controlGlyph {
+  position: relative;
+  z-index: 3;
+  display: block;
+  color: var(--fg-color);
+  transition:
+    transform 220ms var(--ease-out),
+    color 160ms var(--ease-out);
+}
+
+/* Picked out, it turns nearly solid. Clearer glass would let a dark picture swallow the glyph. */
+@mixin control-lit {
+  --control-glass: color-mix(in srgb, color-mix(in srgb, var(--fg-color) 9%, var(--bg-color)) 96%, transparent);
+
+  .controlGlyph {
+    transform: var(--glyph-lean);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .controlButton:hover:not([aria-disabled="true"]) {
+    @include control-lit;
+  }
+}
+
+/* The ring sits on the glass: around the button it would be page ink on whatever the picture is. */
+.controlButton:focus-visible:not(:where([data-input-modality="pointer"] *)) {
+  outline: none;
+
+  .controlGlass {
+    outline: var(--focus-ring);
+    outline-offset: -5px;
+  }
+
+  &:not([aria-disabled="true"]) {
+    @include control-lit;
+  }
+}
+
+/* Down at once, back up a little slower. */
+.controlButton:active:not([aria-disabled="true"]) {
+  @include control-lit;
+
+  .controlGlass,
+  .controlGlyph {
+    transition-duration: 60ms;
+  }
+
+  .controlGlass {
+    transform: scale(0.93);
+  }
+
+  .controlGlyph {
+    transform: var(--glyph-push);
+  }
+}
+
+.controlButton[aria-disabled="true"] {
+  --control-glass: color-mix(in srgb, var(--bg-color) var(--project-glass-spent), transparent);
+  cursor: default;
+
+  .controlGlyph {
+    color: color-mix(in srgb, var(--fg-color) 34%, transparent);
+  }
+}
+
+/* The row the header leaves free, in from where it went. */
+.position,
+.backButton {
+  position: fixed;
+  z-index: 402;
+  top: 0;
+  display: flex;
+  align-items: center;
+  height: var(--header-height);
+  margin: 0;
+  line-height: 1;
+  /* An iPhone also shows the page behind its clock, so out of view is further up than the viewport. */
+  transform: translate3d(0, calc(-100% - 5rem), 0);
+  visibility: hidden;
+  transition:
+    transform var(--slide-out-small) var(--slide-out-ease),
+    visibility 0s linear var(--slide-out-small);
+}
+
+.position[data-visible="true"],
+.backButton[data-visible="true"] {
+  transform: translate3d(0, 0, 0);
+  visibility: visible;
+  transition:
+    transform var(--slide-in-small) var(--slide-in-ease) var(--slide-in-wait-small),
+    visibility 0s;
+}
+
+.position {
+  left: max(env(safe-area-inset-left), var(--content-padding-inline));
+  color: color-mix(in srgb, var(--signal-color) 76%, var(--fg-color));
+  font-family: var(--font-pixel-square-stack);
+  font-size: 0.54rem;
+  letter-spacing: var(--tracking-label-sm);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Looks and behaves like the links of the header it stands in for: ink that turns against whatever passes
+   below, and a line drawn in under the word. */
+.backButton {
+  --back-reach: 0.75rem;
+  right: calc(max(env(safe-area-inset-right), var(--content-padding-inline)) - var(--back-reach));
+  padding: 0 var(--back-reach);
+  border: 0;
+  background: transparent;
+  color: var(--navbar-ink);
+  font-size: var(--type-control-size);
+  mix-blend-mode: difference;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.backLabel {
+  position: relative;
+  transition:
+    opacity 220ms ease,
+    scale var(--duration-release) var(--ease-spring-press);
+}
+
+.backLabel::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  background: currentcolor;
+  transform: scale3d(0, 1, 1);
+  transform-origin: 100% 50%;
+  transition: transform 0.3s;
+}
+
+@mixin back-lit {
+  opacity: 0.72;
+
+  &::after {
+    transform: scale3d(1, 1, 1);
+    transform-origin: 0% 50%;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .backButton:hover .backLabel {
+    @include back-lit;
+  }
+}
+
+.backButton:focus-visible:not(:where([data-input-modality="pointer"] *)) {
+  outline: none;
+
+  .backLabel {
+    @include back-lit;
+
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-ring-offset);
+  }
+}
+
+.backButton:active .backLabel {
+  scale: 0.96;
+  transition-duration: 220ms, var(--duration-press);
+}
+
+@media (pointer: coarse) {
+  /*
+   * Safari paints the areas behind an iPhone's clock and address bar in one flat colour when something
+   * fixed spans that edge, which blanked out the pictures there. So this stops short of both, open or not;
+   * `globals.scss` keeps a finger on the rest from scrolling the page.
+   */
+  .focusLayer {
+    inset-block: 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .position,
+  .backButton {
+    transform: none;
+  }
+
+  .controls .controlGroup {
+    translate: none;
+    transition: none;
+  }
+
+  .controls,
+  .controls[data-visible="true"],
+  .position,
+  .position[data-visible="true"],
+  .backButton,
+  .backButton[data-visible="true"] {
+    transition: none;
+  }
+
+  .controlButton .controlGlass,
+  .controlButton .controlGlyph {
+    transform: none !important;
+  }
+}

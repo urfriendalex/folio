@@ -116,7 +116,7 @@
   pointer-events: none;
   background: var(--overlay-immersive-backdrop);
   opacity: 0;
-  transition: opacity 780ms var(--ease-reveal);
+  transition: opacity 480ms var(--ease-reveal);
 }
 
 .surface[data-variant="immersive"][data-visible="true"]::after {
@@ -125,7 +125,7 @@
 
 .surface[data-variant="immersive"][data-visible="false"]::after {
   opacity: 0;
-  transition: opacity 480ms var(--ease-reveal);
+  transition: opacity 360ms var(--ease-reveal);
 }
 
 .surface[data-visible="true"] {
@@ -142,7 +142,7 @@
 
 .surface[data-variant="immersive"][data-visible="false"] {
   opacity: 0;
-  transition: opacity 480ms var(--ease-reveal);
+  transition: opacity 360ms var(--ease-reveal);
 }
 
 .atmosphere {
@@ -322,13 +322,6 @@
 .content[data-variant="immersive"][data-flush="true"] {
   padding-inline: 0;
   padding-right: 0;
-}
-
-.content[data-variant="immersive"][data-non-scrollable="true"] {
-  /* Let gallery glyphs blend with the immersive tint as well as the media. */
-  z-index: auto;
-  overflow: hidden;
-  overscroll-behavior: none;
 }
 
 .content[data-visible="true"] {

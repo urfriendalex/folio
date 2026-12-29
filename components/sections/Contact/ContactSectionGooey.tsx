@@ -22,8 +22,7 @@ import { DURATION_MS } from "@/lib/motion";
 import { scrollElementIntoView } from "@/lib/smoothScroll";
 import { LiveClock } from "@/components/layout/Footer/TimeZoneStatus";
 import { BookingButtonAscii } from "@/components/layout/Footer/BookingButtonAscii";
-import { cellRevealHash01 } from "@/components/Preloader/ascii";
-import { GLYPH_GLITCH_THRESHOLD_MAX } from "@/lib/glyphGlitch";
+import { GlitchText } from "@/components/motion/GlitchText/GlitchText";
 import { AsciiFlowField, type AsciiFieldHandle } from "./AsciiFlowField";
 import { copyText } from "./contactCopy";
 import { CopyToast, type CopyToastState } from "./CopyToast";
@@ -89,29 +88,6 @@ function stripContactFormHashIfPresent(): void {
   const url = new URL(window.location.href);
   url.hash = "contact";
   window.history.replaceState(window.history.state, "", url.toString());
-}
-
-/** Cell text split into glyphs that the cell's field glitches on and off (see `BookingButtonAscii`'s `glitch`).
-    The cell carries the accessible name, so the glyphs are hidden from assistive tech. */
-function GlitchText({ text, seed, className }: { text: string; seed: number; className: string }) {
-  return (
-    <span className={className} aria-hidden="true">
-      {Array.from(text, (char, index) =>
-        char === " " ? (
-          " "
-        ) : (
-          <span
-            key={index}
-            className={styles.glitchChar}
-            data-glitch-at={(cellRevealHash01(index, seed) * GLYPH_GLITCH_THRESHOLD_MAX).toFixed(3)}
-            data-glitch-phase={cellRevealHash01(index, seed + 1) < 0.5 ? 0 : 1}
-          >
-            {char}
-          </span>
-        ),
-      )}
-    </span>
-  );
 }
 
 export function ContactSectionGooey({
