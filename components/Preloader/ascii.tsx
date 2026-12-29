@@ -9,6 +9,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { loadFrameBundle } from "./frameBundle";
 
 type Quality = "low" | "medium" | "high";
 
@@ -81,6 +82,13 @@ interface ASCIIAnimationProps {
    * top of the viewport, and bring them back when it scrolls back in.
    */
   scrollDissolve?: boolean;
+  /** Text frames: load the whole sequence from the folder's `frames.txt` (falls back to single frames). */
+  bundled?: boolean;
+  /**
+   * Text frames, contain mode: set the type at its on-screen size instead of drawing it large and scaling
+   * it down. Safari shrinks the large drawing without smoothing, which breaks a small figure into stripes.
+   */
+  fitType?: boolean;
   /** Contain mode: pin the art's right edge to the container's right edge instead of centering it. */
   anchorEnd?: boolean;
   /** Color frames: skip solid background so empty areas stay transparent (overrides meta `bgMode` when true). */
@@ -116,6 +124,17 @@ const SCROLL_DISSOLVE_STEPS = 48;
  * of glyphs, but the large <pre> is re-laid out ~40× instead of on every animation frame.
  */
 const VISIBILITY_REVEAL_STEPS = 40;
+/**
+ * Longest step a timed reveal takes per rendered frame. A stall (shader compiles, hydration) then pauses
+ * the reveal instead of skipping it, so the glyphs are always seen arriving.
+ */
+const VISIBILITY_MAX_STEP_MS = 50;
+/** rAF timestamps wobble around the display refresh; accept a frame this early to keep an even cadence. */
+const FRAME_CLOCK_TOLERANCE_MS = 4;
+/** Re-set the type only when it is off its on-screen size by more than this share. */
+const FIT_TYPE_TOLERANCE = 0.01;
+/** Largest change in the art's proportions accepted from an engine that rounds tiny glyph widths. */
+const FIT_TYPE_MAX_DISTORTION = 0.02;
 
 const FALLBACK_ORDER: Record<Quality, Quality[]> = {
   low: ["low", "high", "medium"],
@@ -188,6 +207,19 @@ function fillMissingFrames<T extends string | Uint8Array>(
     }
     return previousLoaded;
   });
+}
+
+/** Unrounded layout size; tiny type makes `offsetWidth`'s whole pixels too coarse. */
+function measureArt(target: HTMLElement) {
+  if (target instanceof HTMLCanvasElement) {
+    return { width: target.width, height: target.height };
+  }
+
+  const computed = getComputedStyle(target);
+  return {
+    width: parseFloat(computed.width) || target.scrollWidth || target.clientWidth,
+    height: parseFloat(computed.height) || target.scrollHeight || target.clientHeight,
+  };
 }
 
 async function resolveFrameSource(
@@ -546,6 +578,8 @@ export default function ASCIIAnimation({
   onVisibilityRevealComplete,
   onVisibilityProgress,
   scrollDissolve = false,
+  bundled = false,
+  fitType = false,
   anchorEnd = false,
   transparentCanvasBackground = false,
   revealActive = true,
@@ -569,6 +603,7 @@ export default function ASCIIAnimation({
   const [isHovered, setIsHovered] = useState(false);
   const [scaleValue, setScaleValue] = useState(scale);
   const [scaled, setScaled] = useState(false);
+  const [fittedFontPx, setFittedFontPx] = useState<number | null>(null);
   const [visibilityProgress, setVisibilityProgress] = useState(visible ? 1 : 0);
   const [visibilitySeed, setVisibilitySeed] = useState(0);
   const [scrollVisibility, setScrollVisibility] = useState(1);
@@ -812,12 +847,31 @@ export default function ASCIIAnimation({
     setIsLoading(!providedFrames);
     setScaled(false);
 
+    let cancelled = false;
+
     const loadPreview = async () => {
       if (providedFrames) {
         setIsLoading(false);
         fullLoadTriggered.current = true;
         notifyReady();
         return;
+      }
+
+      if (bundled) {
+        const bundle = await loadFrameBundle(frameFolder, quality);
+        if (cancelled) {
+          return;
+        }
+
+        // A host answering 200 with some other page would pass for a bundle; the count gives it away.
+        if (bundle?.length === frameFiles.length) {
+          fullLoadTriggered.current = true;
+          setFormat("text");
+          setFrames(bundle);
+          setIsLoading(false);
+          notifyReady();
+          return;
+        }
       }
 
       const firstFrameFile = frameFiles[0];
@@ -887,7 +941,11 @@ export default function ASCIIAnimation({
     };
 
     loadPreview();
-  }, [providedFrames, frameFolder, quality, lazy, frameFiles, loadAllFrames, notifyReady, sourceFormat]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [providedFrames, frameFolder, quality, lazy, frameFiles, loadAllFrames, notifyReady, sourceFormat, bundled]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -1070,10 +1128,13 @@ export default function ASCIIAnimation({
     const duration = target > startProgress
       ? durationBase
       : Math.max(90, Math.round(durationBase * 0.72));
-    const start = performance.now();
+    let last = performance.now();
+    let elapsed = 0;
 
     const tick = () => {
-      const elapsed = performance.now() - start;
+      const now = performance.now();
+      elapsed += Math.min(now - last, VISIBILITY_MAX_STEP_MS);
+      last = now;
       const progress = Math.min(1, elapsed / duration);
       // A linear timeline keeps each cell's randomized threshold evenly staggered.
       const nextValue = startProgress + (target - startProgress) * progress;
@@ -1112,12 +1173,24 @@ export default function ASCIIAnimation({
       return;
     }
 
-    const frameInterval = window.setInterval(() => {
-      setCurrentFrameIndex((currentIndex) => (currentIndex + 1) % totalFrames);
-    }, 1000 / fps);
+    // Stepped on the display's own frames: a timer drifts against them and some poses stay up longer.
+    const frameMs = 1000 / fps;
+    let nextAt = 0;
+    let rafId = 0;
+    const step = (now: number) => {
+      if (!nextAt) {
+        nextAt = now + frameMs;
+      } else if (now >= nextAt - FRAME_CLOCK_TOLERANCE_MS) {
+        setCurrentFrameIndex((currentIndex) => (currentIndex + 1) % totalFrames);
+        // After a stall, carry on from the current pose instead of rushing to catch up.
+        nextAt = now - nextAt > frameMs ? now + frameMs : nextAt + frameMs;
+      }
+      rafId = window.requestAnimationFrame(step);
+    };
+    rafId = window.requestAnimationFrame(step);
 
     return () => {
-      window.clearInterval(frameInterval);
+      window.cancelAnimationFrame(rafId);
     };
   }, [fps, shouldPlay, totalFrames]);
 
@@ -1270,23 +1343,42 @@ export default function ASCIIAnimation({
         return;
       }
 
-      const naturalWidth = target instanceof HTMLCanvasElement
-        ? target.width
-        : target.scrollWidth || target.clientWidth;
-      const naturalHeight = target instanceof HTMLCanvasElement
-        ? target.height
-        : target.scrollHeight || target.clientHeight;
+      const isText = !(target instanceof HTMLCanvasElement);
+      const safeScale = Number.isFinite(scale) ? Math.max(scale, 0) : 1;
+      const scaleFor = (size: { width: number; height: number }) =>
+        Math.min(container.clientWidth / size.width, container.clientHeight / size.height) *
+        CONTAIN_SCALE_FACTOR *
+        safeScale;
 
-      if (!naturalWidth || !naturalHeight) {
+      if (isText && !fitType && target.style.fontSize) {
+        target.style.fontSize = "";
+      }
+
+      let size = measureArt(target);
+      if (!size.width || !size.height) {
         return;
       }
 
-      const newScale = Math.min(
-        container.clientWidth / naturalWidth,
-        container.clientHeight / naturalHeight,
-      );
-      const safeScale = Number.isFinite(scale) ? Math.max(scale, 0) : 1;
-      setScaleValue(newScale * CONTAIN_SCALE_FACTOR * safeScale);
+      let nextScale = scaleFor(size);
+      if (isText && fitType && nextScale > 0 && Math.abs(nextScale - 1) > FIT_TYPE_TOLERANCE) {
+        const previousFont = target.style.fontSize;
+        const fontPx = parseFloat(getComputedStyle(target).fontSize) * nextScale;
+        target.style.fontSize = `${fontPx}px`;
+        const fitted = measureArt(target);
+        const distortion = Math.abs((fitted.width / fitted.height) / (size.width / size.height) - 1);
+
+        if (distortion <= FIT_TYPE_MAX_DISTORTION) {
+          size = fitted;
+          nextScale = scaleFor(fitted);
+        } else {
+          target.style.fontSize = previousFont;
+        }
+      }
+
+      if (isText) {
+        setFittedFontPx(target.style.fontSize ? parseFloat(target.style.fontSize) : null);
+      }
+      setScaleValue(nextScale);
       if (!scaled) {
         setScaled(true);
       }
@@ -1310,7 +1402,7 @@ export default function ASCIIAnimation({
     };
     // Every frame of a sequence shares one size and the observers catch real resizes, so this re-runs
     // only when frames load or the format changes — not on each animation tick.
-  }, [colorFrames.length, frames.length, format, meta, scale, scaled, fillParent]);
+  }, [colorFrames.length, frames.length, format, meta, scale, scaled, fillParent, fitType]);
 
   if (isLoading && !frames.length && !colorFrames.length) {
     return <div ref={containerRef} className={className} aria-hidden="true" />;
@@ -1330,7 +1422,9 @@ export default function ASCIIAnimation({
       : {}),
     transform: `translate3d(${anchorEnd ? "0" : "-50%"}, -50%, 0) scale(${scaleValue})`,
     opacity: containVisible ? 1 : 0,
-    transition: "opacity 0.2s ease-out",
+    // Glyphs that arrive one by one are either there or not; a fade on top would only wash them out.
+    ...(randomVisibilityReveal ? {} : { transition: "opacity 0.2s ease-out" }),
+    ...(fittedFontPx ? { fontSize: `${fittedFontPx}px` } : {}),
   } as const;
 
   const sharedStyleFill = {

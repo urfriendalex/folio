@@ -68,8 +68,7 @@
   --lime-color: #101010;
   --panel-shadow: none;
   --walker-color: #050505;
-  --walker-glow: rgba(0, 0, 0, 0);
-  --preloader-bg: #ffffff;
+  --preloader-bg: var(--bg-color);
   --preloader-progress-color: #050505;
   --walker-speed: 260;
   --header-height: 4.5rem;
@@ -288,8 +287,6 @@
   --lime-color: #f3f1ea;
   --panel-shadow: none;
   --walker-color: #f6f6f6;
-  --walker-glow: rgba(255, 255, 255, 0);
-  --preloader-bg: #000000;
   --preloader-progress-color: #f6f5f2;
   --walker-speed: 260;
   --shadow-glass-sm: 0 0.5rem 1.3rem rgb(0 0 0 / 0.16);
@@ -503,6 +500,9 @@ html [data-app-shell="true"] {
 
 html.is-loading [data-app-shell="true"] {
   will-change: opacity, transform;
+  /* While it fades, the shell is its own blend group: without a backdrop the navbar's difference ink
+     stays white, so the logo is invisible on a light page and snaps in when the fade ends. */
+  background-color: var(--bg-color);
 }
 
 html:not(.is-loading) [data-app-shell="true"] {
@@ -682,7 +682,10 @@ html.is-loading:not(.is-preloader-exiting) [data-app-shell="true"] {
 
 html.is-loading.is-preloader-exiting [data-app-shell="true"] {
   opacity: 1;
-  transform: scale(1);
+  /* `none`, not `scale(1)`: otherwise clearing `is-loading` starts a second, invisible transition. */
+  transform: none;
+  /* Done before the preloader's dissolve is, while the backdrop above still applies. */
+  transition-duration: 480ms;
 }
 
 html:not(.js-enabled) [data-preloader-overlay="true"],

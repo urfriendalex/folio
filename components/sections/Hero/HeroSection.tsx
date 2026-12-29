@@ -116,6 +116,10 @@ const WALKER_HOVER_REVEAL_DURATION_MS = Math.round(ASCII_VISIBILITY_REVEAL_DURAT
     (~1.5× the shared reveal) instead of finishing well before the button motion has played out. */
 const WALKER_TOUCH_INTRO_REVEAL_DURATION_MS = 1400;
 
+/** Collapsing the background ASCII: keep its large type for the first half of the 440ms ease-out, by
+    when it is within about a third of its resting size. Any later and Safari shows it broken into stripes. */
+const WALKER_COLLAPSE_SETTLE_MS = 240;
+
 /** Scroll-out dissolve: nothing glitches until the page has scrolled this share of the viewport… */
 const TEXT_DISSOLVE_DELAY_VIEWPORT = 0.12;
 /** …later on desktop, where the hero sits higher and Work is already in view. */
@@ -220,6 +224,15 @@ function getTextRunBoundingRect(element: HTMLElement): DOMRect {
   return element.getBoundingClientRect();
 }
 
+/** Unrounded layout size: the compact walker's type is so small that whole pixels would misplace its edge. */
+function getArtSize(frame: HTMLElement) {
+  const computed = getComputedStyle(frame);
+  return {
+    width: parseFloat(computed.width) || frame.offsetWidth,
+    height: parseFloat(computed.height) || frame.offsetHeight,
+  };
+}
+
 type HoverAccent = "default" | "web" | "creative";
 
 type HeroContent = {
@@ -300,32 +313,22 @@ export function HeroSection({ content, introClassName, ctaClassName, ctaAdornmen
   const touchLayout = coarsePointer || walkerParked;
   const mobileLayout = useSyncExternalStore(subscribeMobileHero, getMobileHeroSnapshot, getServerCoarsePointerSnapshot);
 
-  /** Keep the ASCII's right edge on Archive's rail after fonts and viewport changes. */
-  useLayoutEffect(() => {
-    const stage = stageRef.current;
-    const archive = document.querySelector<HTMLElement>('nav a[href="/archive"]');
-    if (!stage || !archive) return;
-    let disposed = false;
-    const align = () => {
-      if (disposed || archive.getClientRects().length === 0) return;
-      stage.style.setProperty("--hero-ascii-rail-right", `${Math.max(0, stage.getBoundingClientRect().right - archive.getBoundingClientRect().right)}px`);
-    };
-    align();
-    const observer = new ResizeObserver(align);
-    observer.observe(stage);
-    observer.observe(archive);
-    window.addEventListener("resize", align);
-    void document.fonts.ready.then(align);
-    return () => {
-      disposed = true;
-      observer.disconnect();
-      window.removeEventListener("resize", align);
-      stage.style.removeProperty("--hero-ascii-rail-right");
-    };
-  }, []);
-
-  // Anchor the desktop portrait at the top right; mobile keeps one centered, full-screen figure.
+  // At every width the compact walker stands on the project grid selector's right edge. From tablets up it
+  // shares the facts' bottom line; phones pin it to the hero bottom and give it the selector's width.
   const hasAsciiInteraction = Boolean(asciiInteraction);
+  const asciiExpanded = asciiInteraction?.expanded ?? false;
+  /** Compact: type set at its real size. Expanded: large type, so the scaled-up background stays sharp. */
+  const [asciiLargeType, setAsciiLargeType] = useState(asciiExpanded);
+  if (asciiExpanded && !asciiLargeType) {
+    setAsciiLargeType(true);
+  }
+  useEffect(() => {
+    if (asciiExpanded || !asciiLargeType) {
+      return undefined;
+    }
+    const timeoutId = window.setTimeout(() => setAsciiLargeType(false), WALKER_COLLAPSE_SETTLE_MS);
+    return () => window.clearTimeout(timeoutId);
+  }, [asciiExpanded, asciiLargeType]);
   useLayoutEffect(() => {
     if (!hasAsciiInteraction) return;
     const stage = stageRef.current;
@@ -334,15 +337,15 @@ export function HeroSection({ content, introClassName, ctaClassName, ctaAdornmen
     const measure = () => {
       const mobile = window.innerWidth <= 768;
       const frame = drawing.querySelector("pre");
-      if (mobile && frame?.offsetWidth && frame.offsetHeight) {
-        const glyphs = Array.from(document.querySelectorAll<HTMLElement>('[aria-label="Project grid layout"] [data-variant]'))
-          .map((glyph) => glyph.getBoundingClientRect()).filter((rect) => rect.width > 0);
-        if (glyphs.length) {
-          const span = Math.max(...glyphs.map((rect) => rect.right)) - Math.min(...glyphs.map((rect) => rect.left));
-          const width = span / (touchLayout ? WALKER_COARSE_SCALE : 1);
-          stage.style.setProperty("--hero-mobile-ascii-width", `${width}px`);
-          stage.style.setProperty("--hero-mobile-ascii-height", `${width * frame.offsetHeight / frame.offsetWidth}px`);
-        }
+      const art = frame ? getArtSize(frame) : { width: 0, height: 0 };
+      const icons = Array.from(document.querySelectorAll<HTMLElement>('[aria-label="Project grid layout"] [data-variant]'))
+        .map((icon) => icon.getBoundingClientRect()).filter((rect) => rect.width > 0);
+      const iconsRight = Math.max(...icons.map((rect) => rect.right));
+      if (mobile && icons.length && art.width && art.height) {
+        const span = iconsRight - Math.min(...icons.map((rect) => rect.left));
+        const width = span / (touchLayout ? WALKER_COARSE_SCALE : 1);
+        stage.style.setProperty("--hero-mobile-ascii-width", `${width}px`);
+        stage.style.setProperty("--hero-mobile-ascii-height", `${width * art.height / art.width}px`);
       }
       const height = drawing.offsetHeight;
       if (!height) return;
@@ -352,26 +355,20 @@ export function HeroSection({ content, introClassName, ctaClassName, ctaAdornmen
       const mobileBottomGap = parseFloat(getComputedStyle(stage).getPropertyValue("--hero-mobile-ascii-bottom-gap"));
       if (mobile && Number.isFinite(mobileBottomGap)) {
         // Anchor the visible artwork to the hero bottom, independent of the text height.
-        const frameHeight = frame ? frame.offsetHeight * frameScale : height;
+        const frameHeight = frame ? art.height * frameScale : height;
         const inset = (height - frameHeight) / 2;
         stage.style.setProperty("--hero-mobile-ascii-bottom", `${mobileBottomGap - inset}px`);
       }
-      if (mobile && frame) {
-        const selector = document.querySelector<HTMLElement>('[aria-label="Project grid layout"] [data-layout="regular"] [data-variant]');
-        if (selector) {
-          const frameWidth = frame.offsetWidth * frameScale;
-          const right = stageBounds.right - selector.getBoundingClientRect().right - (drawing.offsetWidth - frameWidth) / 2;
-          stage.style.setProperty("--hero-mobile-ascii-right", `${right}px`);
-        }
-      } else if (frame) {
-        const archive = document.querySelector<HTMLElement>('nav a[href="/archive"]');
-        if (archive && archive.getClientRects().length > 0) {
-          const frameWidth = frame.offsetWidth * frameScale;
-          const right = stageBounds.right - archive.getBoundingClientRect().right - (drawing.offsetWidth - frameWidth) / 2;
-          stage.style.setProperty("--hero-compact-ascii-right", `${right}px`);
-        }
+      if (frame && icons.length) {
+        const inset = (drawing.offsetWidth - art.width * frameScale) / 2;
+        stage.style.setProperty("--hero-ascii-right", `${stageBounds.right - iconsRight - inset}px`);
       }
-      const aspect = frame?.offsetHeight ? frame.offsetWidth / frame.offsetHeight : 0.55;
+      const facts = stage.querySelector("[data-hero-content] dl");
+      if (!mobile && frame && facts) {
+        const inset = (height - art.height * frameScale) / 2;
+        stage.style.setProperty("--hero-compact-ascii-bottom", `${stageBounds.bottom - facts.getBoundingClientRect().bottom - inset}px`);
+      }
+      const aspect = art.height ? art.width / art.height : 0.55;
       const expandedHeight = window.innerHeight * 1.08;
       // Bleed past the viewport rather than stopping on the inset content rail.
       const expandedRight = window.innerWidth - stageBounds.left + 64;
@@ -386,7 +383,7 @@ export function HeroSection({ content, introClassName, ctaClassName, ctaAdornmen
       const clusterLeft = stage.clientWidth * 0.5 - Math.min(48, stage.clientWidth * 0.04);
       const tileCount = mobile ? 1 : Math.max(1, Math.ceil((expandedRight - clusterLeft) / expandedWidth));
       // Translation follows the frame's own scale, so use its unscaled width, not a viewport-derived gap.
-      const stepPx = -(frame ? parseFloat(getComputedStyle(frame).width) || frame.offsetWidth : 0);
+      const stepPx = -art.width;
       setAsciiTileCount((current) => current === tileCount ? current : tileCount);
       setAsciiTileStepPx((current) => current === stepPx ? current : stepPx);
       stage.dataset.asciiTileCount = String(tileCount);
@@ -419,7 +416,7 @@ export function HeroSection({ content, introClassName, ctaClassName, ctaAdornmen
       frameStyleObserver.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [hasAsciiInteraction, touchLayout, asciiInteraction?.expanded, preloaderComplete]);
+  }, [hasAsciiInteraction, touchLayout, asciiExpanded, asciiLargeType, preloaderComplete]);
 
   /** Fine pointers: hover only (no focus / no click-to-hold). Coarse: tap toggle. */
   const gagActive = coarsePointer ? stuffGagMobileActive : stuffGagHover;
@@ -1420,6 +1417,8 @@ export function HeroSection({ content, introClassName, ctaClassName, ctaAdornmen
                 frameCount={WALKER_FRAME_COUNT}
                 fps={WALKER_FPS}
                 lazy={false}
+                bundled
+                fitType={!asciiLargeType}
                 paused={!walkerActive}
                 visible={walkerActive}
                 scale={touchLayout ? WALKER_COARSE_SCALE : 1}

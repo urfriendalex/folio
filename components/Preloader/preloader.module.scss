@@ -11,9 +11,6 @@
   justify-content: center;
   background: var(--preloader-bg);
   color: var(--walker-color);
-  will-change: opacity, filter;
-  opacity: 1;
-  filter: blur(0);
 }
 
 .track {
@@ -28,12 +25,6 @@
   justify-content: center;
   padding: 0;
   pointer-events: none;
-  opacity: 0;
-  transition: opacity 320ms var(--ease-out);
-}
-
-.trackEntered {
-  opacity: 1;
 }
 
 .walker {
@@ -54,7 +45,8 @@
   font-variant-ligatures: none;
   -webkit-text-size-adjust: none;
   text-size-adjust: none;
-  text-shadow: 0 0 1rem var(--walker-glow);
+  /* Fractional glyph widths, so the grid keeps its proportions at a few pixels per character. */
+  text-rendering: geometricPrecision;
   transform-origin: center;
   will-change: transform, opacity;
 }
@@ -77,6 +69,9 @@
 }
 
 .progressValue {
+  /* A gap in the glyph field: the figure walks right behind the number. */
+  padding: 0.45em 0.5em 0.4em;
+  background: var(--preloader-bg);
   color: var(--signal-color);
   font-family: var(--font-pixel-square-stack);
   font-size: clamp(0.55rem, 1.25vw, 0.9rem);
@@ -86,16 +81,24 @@
   text-shadow: 0 0 1px color-mix(in srgb, var(--signal-color) 70%, transparent);
 }
 
-.isLoaded {
-  opacity: 0;
-  filter: blur(10px);
-  transition:
-    opacity 640ms var(--ease-out),
-    filter 640ms var(--ease-out);
+/* The page has the same background, so the field can break up straight over it. */
+.dissolving {
+  background: transparent;
+  pointer-events: none;
+
+  .progress {
+    transition: none;
+    animation: counterDrop 170ms steps(1, end) forwards;
+  }
+}
+
+/* Out like the glyphs: on or off, never faded. */
+@keyframes counterDrop {
+  0%, 55% { opacity: 1; }
+  30%, 100% { opacity: 0; }
 }
 
 .reducedMotionExit {
-  transform: none;
   opacity: 0;
   transition: opacity 220ms ease-out;
 }

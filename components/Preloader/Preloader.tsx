@@ -14,18 +14,20 @@ type PreloaderProps = {
   replay?: boolean;
 };
 
-const PROGRESS_SMOOTHING = 0.08;
+/** Time constant of the counter's easing: same pace on 60 and 120 Hz displays. */
+const PROGRESS_SMOOTHING_MS = 90;
 const COMPLETION_COUNTUP_MS = 420;
 /** The walker has already been walking through the reveal, so 100% only needs a short beat. */
-const HOLD_AT_100_MS = 360;
+const HOLD_AT_100_MS = 200;
 const REDUCED_MOTION_COUNTUP_MS = 160;
 const REDUCED_MOTION_HOLD_MS = 160;
 const EXIT_TIMEOUT_MS = 1200;
-/* The overlay dissolves over 640ms on a front-loaded ease-out. Hand off to the page's reveals this far
-   in — overlay mostly gone, still blurring away — so the intro plays out of the dissolve instead of
-   starting after it. Scroll and deep-link positioning still wait for `is-loading` to clear. */
-const REVEAL_HANDOFF_MS = 180;
-const ENTER_DURATION_MS = 320;
+/** The walker leaves the way it came: glyph by glyph, still walking (the exit runs at 0.72× of this). */
+const DISSOLVE_DURATION_MS = 780;
+/* Hand off to the page's reveals this far into the dissolve — about half the glyphs gone — so the intro
+   plays out of it instead of starting after it. Scroll and deep-link positioning still wait for
+   `is-loading` to clear. */
+const REVEAL_HANDOFF_MS = 260;
 const ASCII_SCALE = 1;
 const ASCII_FRAME_COUNT = 37;
 const ASCII_FPS = 20;
@@ -39,11 +41,13 @@ export function Preloader({ onDone, replay = false }: PreloaderProps) {
   /** Counter never runs ahead of the glyph reveal, so fast loads still show the walker assembling. */
   const asciiRevealProgressRef = useRef(0);
   const stopGpuWarmupRef = useRef<(() => void) | null>(null);
+  /** Set while the walker dissolves; called once its last glyph is gone. */
+  const onDissolvedRef = useRef<(() => void) | null>(null);
 
   const [frameFolder, setFrameFolder] = useState(getInitialFrameFolder);
   const [isAsciiReady, setIsAsciiReady] = useState(false);
-  const [hasStartedAssetLoading, setHasStartedAssetLoading] = useState(false);
-  const { actualProgressRef, isCompleteRef } = usePreloaderAssets(hasStartedAssetLoading);
+  const [isDissolving, setIsDissolving] = useState(false);
+  const { actualProgressRef, isCompleteRef } = usePreloaderAssets();
   const handleAsciiReady = useCallback(() => {
     if (asciiReadyAtRef.current == null) {
       asciiReadyAtRef.current = performance.now();
@@ -57,6 +61,10 @@ export function Preloader({ onDone, replay = false }: PreloaderProps) {
   }, []);
   const handleAsciiRevealProgress = useCallback((progress: number) => {
     asciiRevealProgressRef.current = progress;
+
+    if (progress <= 0) {
+      onDissolvedRef.current?.();
+    }
   }, []);
 
   useEffect(() => {
@@ -90,23 +98,6 @@ export function Preloader({ onDone, replay = false }: PreloaderProps) {
     return stop;
   }, []);
 
-  useEffect(() => {
-    const html = document.documentElement;
-    const shouldRun = html.getAttribute("data-preloader") === "run";
-
-    if (!shouldRun || !isAsciiReady || hasStartedAssetLoading) {
-      return;
-    }
-
-    const startTimer = window.setTimeout(() => {
-      setHasStartedAssetLoading(true);
-    }, ENTER_DURATION_MS);
-
-    return () => {
-      window.clearTimeout(startTimer);
-    };
-  }, [isAsciiReady, hasStartedAssetLoading]);
-
   useLayoutEffect(() => {
     const overlayNode = overlayRef.current;
     const progressNode = progressRef.current;
@@ -135,6 +126,7 @@ export function Preloader({ onDone, replay = false }: PreloaderProps) {
     let completionFrom = 0;
     let completionStartedAt: number | null = null;
     let heldAtCompleteSince: number | null = null;
+    let lastFrameAt: number | null = null;
 
     const setProgressText = (value: number, allowComplete = false) => {
       const clamped = Math.max(0, Math.min(1, value));
@@ -145,13 +137,6 @@ export function Preloader({ onDone, replay = false }: PreloaderProps) {
       progressNode.dataset.progress = String(percent);
       overlayNode.dataset.preloaderComplete = percent >= 100 ? "true" : "false";
     };
-
-    if (!hasStartedAssetLoading) {
-      html.classList.add("is-loading");
-      html.classList.remove("is-preloader-exiting");
-      setProgressText(0);
-      return;
-    }
 
     const beginPreloaderExit = () => {
       if (isExiting) {
@@ -169,21 +154,17 @@ export function Preloader({ onDone, replay = false }: PreloaderProps) {
       displayedProgress = 1;
       setProgressText(1, true);
 
-      overlayNode.classList.add(styles.isLoaded);
       html.classList.add("is-preloader-exiting");
       handoffTimer = window.setTimeout(() => {
         html.classList.add(PRELOADER_HANDOFF_CLASS);
       }, REVEAL_HANDOFF_MS);
-      if (prefersReducedMotion) {
-        overlayNode.classList.add(styles.reducedMotionExit);
-      }
-
       const cleanup = () => {
         if (didFinalize) {
           return;
         }
 
         didFinalize = true;
+        onDissolvedRef.current = null;
 
         if (exitFallbackTimer !== null) {
           window.clearTimeout(exitFallbackTimer);
@@ -218,9 +199,16 @@ export function Preloader({ onDone, replay = false }: PreloaderProps) {
         cleanup();
       };
 
-      overlayNode.addEventListener("transitionend", onTransitionEnd, {
-        once: true,
-      });
+      if (prefersReducedMotion) {
+        overlayNode.classList.add(styles.reducedMotionExit);
+        overlayNode.addEventListener("transitionend", onTransitionEnd, {
+          once: true,
+        });
+      } else {
+        overlayNode.classList.add(styles.dissolving);
+        onDissolvedRef.current = cleanup;
+        setIsDissolving(true);
+      }
 
       exitFallbackTimer = window.setTimeout(() => {
         cleanup();
@@ -260,13 +248,15 @@ export function Preloader({ onDone, replay = false }: PreloaderProps) {
         return;
       }
 
+      const frameMs = lastFrameAt === null ? 0 : now - lastFrameAt;
+      lastFrameAt = now;
       const revealCap = prefersReducedMotion ? 1 : asciiRevealProgressRef.current;
 
       if (!isCompleteRef.current) {
         completionStartedAt = null;
         heldAtCompleteSince = null;
         const target = Math.min(actualProgressRef.current, revealCap);
-        displayedProgress += (target - displayedProgress) * PROGRESS_SMOOTHING;
+        displayedProgress += Math.max(0, target - displayedProgress) * (1 - Math.exp(-frameMs / PROGRESS_SMOOTHING_MS));
         setProgressText(displayedProgress, false);
         rafId = window.requestAnimationFrame(animate);
         return;
@@ -294,7 +284,7 @@ export function Preloader({ onDone, replay = false }: PreloaderProps) {
         const replayStillPlaying =
           replay &&
           !prefersReducedMotion &&
-          (replayAnchor == null || now - replayAnchor < ASCII_LOOP_MS + ENTER_DURATION_MS);
+          (replayAnchor == null || now - replayAnchor < ASCII_LOOP_MS);
         const asciiRevealStillPlaying =
           !prefersReducedMotion && !asciiRevealCompleteRef.current;
 
@@ -335,7 +325,7 @@ export function Preloader({ onDone, replay = false }: PreloaderProps) {
       html.classList.remove("is-preloader-exiting");
       html.classList.remove(PRELOADER_HANDOFF_CLASS);
     };
-  }, [actualProgressRef, hasStartedAssetLoading, isCompleteRef, onDone, replay]);
+  }, [actualProgressRef, isCompleteRef, onDone, replay]);
 
   return (
     <div
@@ -345,18 +335,20 @@ export function Preloader({ onDone, replay = false }: PreloaderProps) {
       aria-label="Loading portfolio"
     >
       <ASCIIAnimation
-        className={`${styles.track} ${isAsciiReady ? styles.trackEntered : ""}`.trim()}
+        className={styles.track}
         preClassName={styles.walker}
         frameFolder={frameFolder}
         quality="high"
         frameCount={ASCII_FRAME_COUNT}
         fps={ASCII_FPS}
         lazy={false}
+        bundled
+        fitType
         scale={ASCII_SCALE}
         onReady={handleAsciiReady}
-        visible={isAsciiReady}
+        visible={isAsciiReady && !isDissolving}
         randomVisibilityReveal
-        randomVisibilityDurationMs={ASCII_VISIBILITY_REVEAL_DURATION_MS}
+        randomVisibilityDurationMs={isDissolving ? DISSOLVE_DURATION_MS : ASCII_VISIBILITY_REVEAL_DURATION_MS}
         onVisibilityRevealComplete={handleAsciiRevealComplete}
         onVisibilityProgress={handleAsciiRevealProgress}
         ariaLabel="ASCII walking animation"
