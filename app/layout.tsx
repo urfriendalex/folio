@@ -5,6 +5,8 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Analytics } from "@vercel/analytics/next";
 import { SiteAnalytics } from "@/components/analytics/SiteAnalytics";
+import { FRAME_BUNDLE_GLOBAL, getFrameBundleUrl } from "@/components/Preloader/frameBundle";
+import { DARK_FRAME_FOLDER, LIGHT_FRAME_FOLDER } from "@/components/Preloader/frameFolder";
 import { PreloaderGate } from "@/components/Preloader/PreloaderGate";
 import {
   FALLBACK_THEME_COLORS,
@@ -155,6 +157,17 @@ const bootstrapScript = `
     html.classList.add("is-loading");
   } else {
     html.classList.remove("is-loading");
+  }
+
+  // The walker is the first thing on screen: fetch its frames alongside the scripts, not after them.
+  if (shouldRun || location.pathname === "/") {
+    const url = theme === "dark"
+      ? "${getFrameBundleUrl(DARK_FRAME_FOLDER, "high")}"
+      : "${getFrameBundleUrl(LIGHT_FRAME_FOLDER, "high")}";
+    window["${FRAME_BUNDLE_GLOBAL}"] = {
+      url,
+      text: fetch(url).then((response) => (response.ok ? response.text() : null)).catch(() => null),
+    };
   }
 
   let bypassReveals = false;

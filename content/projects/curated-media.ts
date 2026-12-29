@@ -235,7 +235,7 @@ export const curatedProjectMedia = {
     "media": [
       {
         "kind": "video",
-        "alt": "Liza’s signature appears above the work index before the page scrolls to a Warsaw postcard",
+        "alt": "Liza’s name in script appears above the work index before the page scrolls to a Warsaw postcard",
         "loop": true,
         "desktop": {
           "src": "/projects/liza-karasiova/homepage-v4.mp4",

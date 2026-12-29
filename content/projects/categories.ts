@@ -7,9 +7,8 @@ export type ProjectFilterId = "all" | ProjectCategory;
 export const PROJECT_FILTERS: { id: ProjectFilterId; label: string }[] = [
   { id: "all", label: "All" },
   { id: "ecommerce", label: "E-commerce" },
-  { id: "gastro", label: "Gastro" },
+  { id: "business", label: "Business sites" },
   { id: "portfolio", label: "Portfolios" },
-  { id: "studio", label: "Studios" },
 ];
 
 const FILTER_ALIASES: Record<string, ProjectFilterId> = {
@@ -19,15 +18,17 @@ const FILTER_ALIASES: Record<string, ProjectFilterId> = {
   shop: "ecommerce",
   shopify: "ecommerce",
   store: "ecommerce",
-  gastro: "gastro",
-  food: "gastro",
-  restaurant: "gastro",
-  hospitality: "gastro",
+  business: "business",
+  /* Former filters ("Gastro", "Studios"): shared links keep working. */
+  gastro: "business",
+  food: "business",
+  restaurant: "business",
+  hospitality: "business",
+  studio: "business",
+  studios: "business",
   portfolio: "portfolio",
   portfolios: "portfolio",
   creative: "portfolio",
-  studio: "studio",
-  studios: "studio",
 };
 
 export function parseProjectFilter(value: string | string[] | undefined | null): ProjectFilterId {
@@ -57,9 +58,8 @@ export function projectFilterCounts(projects: Categorized[]) {
   const counts = {
     all: projects.length,
     ecommerce: 0,
-    gastro: 0,
+    business: 0,
     portfolio: 0,
-    studio: 0,
   } satisfies Record<ProjectFilterId, number>;
 
   projects.forEach((project) => {

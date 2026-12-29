@@ -251,6 +251,9 @@
   display: inline-grid;
   width: auto;
   min-width: auto;
+  /* Each icon fills the middle half of its button: pull the last one out to the cards' edge.
+     The hero walker lines up with this icon (see HeroSection.tsx). */
+  margin-right: calc(var(--project-view-button-frame-width) * -0.25);
 }
 
 .viewSwitchReveal > span {

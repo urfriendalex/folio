@@ -7,64 +7,45 @@ export const axirosAxfAxessProject: ProjectEntry = {
   title: "AXIROS: AXF / AXESS",
   cardDescriptor: "ENTERPRISE WEB PLATFORM",
   categories: [],
-  descriptor: "Telecom device-management platform (AXF JS framework / component library + AXESS)",
-  year: "2019–2026",
-  lastModified: "2026-10-22",
+  descriptor: "Telecom device-management platform: AXF framework and component library, plus AXESS",
+  year: "2020–Now",
+  lastModified: "2026-12-17",
   role: "Lead UI Engineer · Frontend Architect",
   technologies: ["JavaScript", "SCSS", "Handlebars", "Vite"],
   shortDescription:
-    "Frontend architecture for a telecom web app: AXF as the internal framework and component library, AXESS as the main product.",
+    "Frontend architecture for AXESS, a telecom device-management platform, and AXF, the JavaScript framework and component library behind it.",
   description:
-    "I led frontend architecture for ACS-backed device management, at telecom scale. AXF was the internal framework and component library. AXESS was the main web app: layouts, workflows, RBAC, and dashboards fed by declarative configs and live data.",
+    "When your internet provider fixes your router without sending anyone round, it's using software like AXESS. Support staff and administrators use it to set up, update and troubleshoot the devices in customers' homes. I lead the frontend of AXESS and of AXF, the framework it's built on.",
   overview:
-    "Operator tooling with heavy data, long workflows, and many product surfaces. One frontend had to stretch across teams without turning into copy-paste soup.",
+    "AXF is the JavaScript framework and component library: routing, layouts, tables, forms, role-based access (RBAC) and themes that more than one Axiros product uses. Screens are described in JSON, so a new one starts from parts that already work. An edit mode lets teams rearrange a page in the browser.",
   roleSummary:
-    "AXF stewardship, AXESS delivery, mentorship, and keeping design (Airnauts) and backend pointed at the same problems.",
-  responsibilities: [
-    "Frontend architecture and technical direction",
-    "AXF framework work (routing, layouts, plugins, JSON-driven UI)",
-    "AXESS web app dashboards and day-to-day operator UI",
-    "Team leadership and mentorship",
-    "Partnership with design (Airnauts) and backend engineers",
-    "UI patterns for RBAC and reuse across applications",
-  ],
+    "I've worked on both since 2020. I set the frontend architecture and technical direction, write code and mentor the other frontend developers. I work closely with design and backend.",
   collaboration: {
     team: "Frontend (lead)",
     withClient: false,
-    details: "Design partnership with Airnauts; I was tech lead on the frontend codebase.",
+    details: "With Axiros backend engineers, and Airnauts on design.",
   },
   stack: {
     platform: ["AXF", "AXESS"],
     frontend: ["JavaScript", "SCSS", "Handlebars", "Vite"],
     notes:
-      "Custom AXF framework and component library, built with Vite. AXESS is the main web app, with config-driven screens plus websockets and polling for live feeds.",
+      "Live device data arrives over websockets and polling. Product code plugs into AXF and stays separate from it.",
   },
   features: [
-    "AXF: components, routing, layouts, plugins, declarative UI from JSON",
-    "AXESS: device ops, filtering, live updates, RBAC-aware UI",
-    "Runtime theming via CSS variables (several light/dark variants)",
-    "Multi-language UI",
-    "Plugins so framework code and product code stay separated",
+    "RBAC: screens that change with each user's role",
+    "Live device data, with search, filters and grouped tables",
+    "Runtime theming with CSS variables, in light, dark and colour",
+    "An interface in several languages",
   ],
-  impact: {
-    summary:
-      "A frontend spine teams could share: configs and patterns instead of greenfielding every screen.",
-    highlights: [
-      "Same architecture reused across products",
-      "Config-heavy UI that kept pace with backend payloads",
-      "Full redesign with matching multi-theme rollout",
-      "Operator workflows that stayed usable under real data volume",
-    ],
-  },
   tags: [
     "Frontend Architecture",
     "Design System",
     "Framework",
+    "Component Library",
     "Dashboard",
     "Telecom",
     "RBAC",
     "Real-time",
-    "Scalable Systems",
   ],
   ...generatedProjectMedia["axiros-axf-axess"],
 };
