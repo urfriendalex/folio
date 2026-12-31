@@ -165,7 +165,8 @@ function getFocusableElements(container: HTMLElement) {
     container.querySelectorAll<HTMLElement>(
       'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])',
     ),
-  );
+    // Steps that are in the DOM but not on screen can't take focus: counting one as the last stop let Tab out.
+  ).filter((element) => element.tabIndex >= 0 && element.getClientRects().length > 0);
 }
 
 export function Overlay({

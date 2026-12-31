@@ -30,3 +30,6 @@ export function getCalEventSlug(calLink: string) {
 
   return segments.length >= 2 ? segments[segments.length - 1] : null;
 }
+
+/** On phones the glyph field in booking buttons stays a light texture, like the contact actions. */
+export const QUIET_FIELD_QUERY = "(max-width: 48rem)";

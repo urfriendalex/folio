@@ -10,6 +10,7 @@ const governed = [
   "components/projects/ProjectsIndex/ProjectsIndex.module.scss",
   "components/projects/ProjectCaseStudy.module.scss",
   "components/ui/Overlay/OverlayProvider.module.scss",
+  "components/booking/CalBookingOverlayContent.module.scss",
   "app/(site)/faq/page.module.scss",
 ];
 const tokens = fs.readFileSync(new URL("../styles/_typography.scss", import.meta.url), "utf8");

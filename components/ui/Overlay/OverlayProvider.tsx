@@ -824,9 +824,10 @@ export function OverlayProvider({ children }: OverlayProviderProps) {
       {activeOverlay === "booking" ? (
         <Overlay
           onClose={dismissOverlay}
-          title="Schedule a call"
+          title="Book a call"
           variant="immersive"
           showTitle={false}
+          inlineMobileHeader
           visible={overlayVisible}
           contentVisible={overlayContentVisible}
         >
