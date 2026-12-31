@@ -265,7 +265,7 @@ function FooterReveal({
   );
 }
 
-export function Footer() {
+export function Footer({ prerenderYear }: { prerenderYear: number }) {
   const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getServerThemeSnapshot);
   const footerMode = useSyncExternalStore(
     subscribeFooterMode,
@@ -299,7 +299,8 @@ export function Footer() {
   const displayToggleRef = useRef<HTMLButtonElement | null>(null);
   const toolbarModeButtonRef = useRef<HTMLButtonElement | null>(null);
   const minimalModeButtonRef = useRef<HTMLButtonElement | null>(null);
-  const year = new Date().getFullYear();
+  /** Static HTML can be older than the visitor's year: hydrate with its year, then show theirs. */
+  const year = timeZoneInfo.visitorTimeZone === null ? prerenderYear : new Date().getFullYear();
   /** Same offset as Warsaw — avoid repeating local vs studio clocks. */
   const sameAsWarsaw = timeZoneInfo.offsetMinutes === 0;
 

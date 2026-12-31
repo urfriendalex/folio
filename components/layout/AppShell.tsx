@@ -48,7 +48,7 @@ export function AppShell({ children }: AppShellProps) {
               aria-hidden
             />
             <div data-app-chrome="true" data-app-footer="true" className={styles.footerChrome}>
-              <Footer />
+              <Footer prerenderYear={new Date().getFullYear()} />
             </div>
           </div>
         </ExploreCueProvider>
