@@ -20,6 +20,9 @@ import {
   type CalendarSurface,
   type DesktopOs,
 } from "@/lib/calendar/platform";
+import { BookingButtonAscii } from "@/components/layout/Footer/BookingButtonAscii";
+import { GlitchText } from "@/components/motion/GlitchText/GlitchText";
+import { QUIET_FIELD_QUERY } from "./calBooking";
 import styles from "./CalBookingOverlayContent.module.scss";
 
 type AddToCalendarProps = {
@@ -239,8 +242,8 @@ export function AddToCalendar({ start, end, lengthInMinutes, meetingUrl, uid }: 
       <button
         ref={buttonRef}
         type="button"
-        className={styles.copyLinkAction}
-        aria-label={showMenu ? undefined : directLabel}
+        className={styles.action}
+        aria-label={showMenu ? "Add to calendar" : directLabel}
         aria-haspopup={showMenu ? "menu" : undefined}
         aria-expanded={showMenu ? open : undefined}
         aria-controls={showMenu && open ? menuId : undefined}
@@ -270,7 +273,9 @@ export function AddToCalendar({ start, end, lengthInMinutes, meetingUrl, uid }: 
           }
         }}
       >
-        Add to calendar
+        <BookingButtonAscii className={styles.actionField} clearance="text" quietQuery={QUIET_FIELD_QUERY} directional glitch />
+        <GlitchText className={styles.actionLabel} text="Add to calendar" seed={61} />
+        <GlitchText className={styles.actionMark} text="+" seed={63} />
       </button>
       {showMenu && open ? (
         <div id={menuId} role="menu" aria-label="Add to calendar" className={styles.calendarMenu}>

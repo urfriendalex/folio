@@ -1,923 +1,501 @@
 "use client";
 
-import { startTransition, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { flushSync } from "react-dom";
+import { BookingButtonAscii } from "@/components/layout/Footer/BookingButtonAscii";
+import { GlitchText } from "@/components/motion/GlitchText/GlitchText";
 import { contactContent } from "@/content/contact";
-import { AddToCalendar } from "./AddToCalendar";
-import { getCalPageHref, normalizeCalLink } from "./calBooking";
+import { hapticTick } from "@/lib/haptics";
+import { BookingCalendar } from "./BookingCalendar";
+import { BookingConfirmation, type BookingResult } from "./BookingConfirmation";
+import { BookingTimes } from "./BookingTimes";
+import {
+  addDays,
+  formatDay,
+  formatMonth,
+  formatTimeRange,
+  getHourBuckets,
+  getWeekStart,
+  monthOf,
+  readAvailability,
+  readClock,
+  shiftMonth,
+  usesHour12,
+  type OpenTime,
+} from "./bookingTime";
+import { getCalPageHref, normalizeCalLink, QUIET_FIELD_QUERY } from "./calBooking";
+import { TimeZonePicker } from "./TimeZonePicker";
+import { useCallAvailability, type CalLocation } from "./useCallAvailability";
 import styles from "./CalBookingOverlayContent.module.scss";
 
-type CalLocation = {
-  type?: string;
-  integration?: string;
-  link?: string;
-  address?: string;
-  public?: boolean;
-};
-
-type CalBookingField = {
-  slug?: string;
-  type?: string;
-  required?: boolean;
-  hidden?: boolean;
-};
-
-type CalEventType = {
-  id: number;
-  title: string;
-  slug: string;
-  description: string;
-  lengthInMinutes: number;
-  bookingUrl: string;
-  username: string | null;
-  locations: CalLocation[];
-  bookingFields: CalBookingField[];
-};
-
-type CalOverviewResponse = {
-  username: string | null;
-  timeZone: string;
-  profileUrl: string;
-  eventTypes: CalEventType[];
-  defaultEventTypeId: number | null;
-};
-
-type CalSlotMap = Record<string, Array<{ start: string; end?: string }>>;
-
-type BookingSuccess = {
-  uid: string | null;
-  title: string | null;
-  start: string;
-  end: string | null;
-  attendeeEmail: string;
-  location: string | null;
-  meetingUrl: string | null;
-  lengthInMinutes?: number | null;
-};
-
-type AsyncState<T> =
-  | { status: "idle" | "loading" }
-  | { status: "ready"; data: T }
-  | { status: "error"; error: string };
-
-type BookingStep = "date" | "time" | "details";
-
-const RANGE_DAYS = 7;
-const STEP_ORDER: BookingStep[] = ["date", "time", "details"];
-const SKELETON_DAYS = Array.from({ length: RANGE_DAYS }, (_, index) => index);
-const SKELETON_SLOTS = Array.from({ length: 10 }, (_, index) => index);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMPTY_FORM = { name: "", email: "", notes: "" };
+const MAIL_HREF = `mailto:${contactContent.email}?subject=${encodeURIComponent("Finding a time for a call")}`;
+const WAITING_ROWS = Array.from({ length: 8 }, (_, index) => index);
 
-/**
- * `navigator.clipboard.writeText` only works in a secure context (HTTPS or localhost).
- * LAN dev URLs like `http://192.168.x.x` are not secure, so we fall back to `execCommand`.
- */
-async function copyTextToClipboard(text: string): Promise<boolean> {
+type Submission =
+  | { status: "idle" | "sending" | "failed" | "taken" }
+  | { status: "booked"; booking: BookingResult };
+
+function getViewerTimeZone() {
   try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Warsaw";
   } catch {
-    /* Clipboard API unavailable or denied — use legacy path */
-  }
-
-  try {
-    const ta = document.createElement("textarea");
-    ta.value = text;
-    ta.setAttribute("readonly", "");
-    ta.setAttribute("aria-hidden", "true");
-    ta.style.position = "fixed";
-    ta.style.left = "0";
-    ta.style.top = "0";
-    ta.style.width = "1px";
-    ta.style.height = "1px";
-    ta.style.padding = "0";
-    ta.style.margin = "0";
-    ta.style.border = "none";
-    ta.style.outline = "none";
-    ta.style.boxShadow = "none";
-    ta.style.background = "transparent";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.focus();
-    ta.select();
-    ta.setSelectionRange(0, text.length);
-    const ok = document.execCommand("copy");
-    ta.remove();
-    return ok;
-  } catch {
-    return false;
+    return "Europe/Warsaw";
   }
 }
 
-function getLocalDateKey(date = new Date()) {
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
-  const day = `${date.getDate()}`.padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function addDays(dateKey: string, amount: number) {
-  const date = new Date(`${dateKey}T12:00:00`);
-  date.setDate(date.getDate() + amount);
-  return getLocalDateKey(date);
-}
-
-function buildDateRange(start: string) {
-  return Array.from({ length: RANGE_DAYS }, (_, index) => addDays(start, index));
-}
-
-function formatLongDate(dateKey: string, timeZone: string) {
-  return new Intl.DateTimeFormat("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    timeZone,
-  }).format(new Date(`${dateKey}T12:00:00Z`));
-}
-
-/** Day and weekday on separate lines so narrow cells never wrap “28 Tue” vs “1 Fri” inconsistently. */
-function formatShortDateParts(dateKey: string, timeZone: string) {
-  const d = new Date(`${dateKey}T12:00:00Z`);
-
-  const dayNum = new Intl.DateTimeFormat("en-US", {
-    day: "numeric",
-    timeZone,
-  }).format(d);
-
-  const weekday = new Intl.DateTimeFormat("en-US", {
-    weekday: "short",
-    timeZone,
-  }).format(d);
-
-  return { dayNum, weekday };
-}
-
-function formatMonthRange(start: string, end: string, timeZone: string) {
-  const formatter = new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone,
-  });
-
-  return `${formatter.format(new Date(`${start}T12:00:00Z`))} – ${formatter.format(new Date(`${end}T12:00:00Z`))}`;
-}
-
-function formatSlotTime(iso: string, timeZone: string) {
-  return new Intl.DateTimeFormat("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone,
-  }).format(new Date(iso));
-}
-
-function formatSlotSummary(iso: string, timeZone: string) {
-  return new Intl.DateTimeFormat("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone,
-  }).format(new Date(iso));
-}
-
-function getViewerTimeZone(fallback: string) {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function getLocationLabel(location: CalLocation, index: number) {
-  if (location.address) {
-    return location.address;
-  }
-
-  if (location.integration === "cal-video") {
-    return "Cal video";
-  }
-
-  if (location.integration) {
-    return location.integration.replace(/-/g, " ");
-  }
-
-  if (location.type) {
-    return location.type.replace(/-/g, " ");
-  }
-
-  return `Option ${index + 1}`;
+/** `google-meet` → `Google Meet` */
+function getPlace(location: CalLocation | undefined) {
+  const name = location?.address || location?.integration || location?.type || "";
+  return location?.address ? name : name.replace(/-/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
 type CalBookingOverlayContentProps = {
   calLink: string;
 };
 
-function BookingSkeleton() {
-  return (
-    <div className={styles.widgetSection} aria-hidden="true">
-      <div className={styles.guidedShell}>
-        <aside className={styles.contextPane}>
-          <div className={styles.utilityLinks}>
-            <span className={`${styles.skeletonLine} ${styles.skeletonLink}`} />
-            <span className={`${styles.skeletonLine} ${styles.skeletonLink}`} />
-          </div>
-          <div className={styles.skeletonEventGroup}>
-            <span className={`${styles.skeletonLine} ${styles.skeletonLabel}`} />
-            <div className={styles.skeletonEventList}>
-              {Array.from({ length: 2 }, (_, index) => (
-                <span key={index} className={styles.skeletonEvent}>
-                  <span className={`${styles.skeletonLine} ${styles.skeletonEventTitle}`} />
-                  <span className={`${styles.skeletonLine} ${styles.skeletonEventMeta}`} />
-                </span>
-              ))}
-            </div>
-          </div>
-        </aside>
-        <section className={styles.stepPane}>
-          <div className={styles.skeletonStepContent}>
-            <div className={styles.stepTop}>
-              <span className={`${styles.skeletonLine} ${styles.skeletonStepTitle}`} />
-              <div className={styles.navGroup}>
-                <span className={styles.skeletonNav} />
-                <span className={styles.skeletonNav} />
-              </div>
-            </div>
-            <div className={styles.skeletonDateGrid}>
-              {SKELETON_DAYS.map((day) => (
-                <span key={day} className={styles.skeletonDate}>
-                  <span className={`${styles.skeletonLine} ${styles.skeletonDatePrimary}`} />
-                  <span className={`${styles.skeletonLine} ${styles.skeletonDateMeta}`} />
-                </span>
-              ))}
-            </div>
-          </div>
-          <div className={styles.actionBar}>
-            <span className={styles.skeletonSubmit} />
-          </div>
-        </section>
-      </div>
-    </div>
-  );
-}
-
+/**
+ * Day, time and details on one board, each filled in by the one before it. Where they don't fit side by side,
+ * the details take the board's place once a time is picked (`data-stage`, see the stylesheet).
+ */
 export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentProps) {
-  const normalizedCalLink = useMemo(() => normalizeCalLink(calLink), [calLink]);
-  const fallbackCalPageHref = useMemo(() => getCalPageHref(normalizedCalLink), [normalizedCalLink]);
-  const [overviewState, setOverviewState] = useState<AsyncState<CalOverviewResponse>>({
-    status: "loading",
-  });
-  // The overlay only ever mounts in the browser, so the first render can use the visitor's own zone.
-  const [viewerTimeZone, setViewerTimeZone] = useState(() => getViewerTimeZone("Europe/Warsaw"));
-  const [rangeStart, setRangeStart] = useState(() => getLocalDateKey());
-  const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
-  const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
-  const [selectedLocationIndex, setSelectedLocationIndex] = useState(0);
-  const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
-  const [step, setStep] = useState<BookingStep>("date");
-  const [slotsState, setSlotsState] = useState<AsyncState<CalSlotMap>>({ status: "idle" });
-  const [bookingState, setBookingState] = useState<
-    | { status: "idle" }
-    | { status: "submitting" }
-    | { status: "success"; booking: BookingSuccess }
-    | { status: "error"; error: string }
-  >({ status: "idle" });
-  const [formValues, setFormValues] = useState({
-    name: "",
-    email: "",
-    notes: "",
-  });
-  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
+  // The overlay only ever mounts in the browser, so the first render can use the visitor's own clock and habits.
+  const [openedAt] = useState(() => Date.now());
+  const [timeZone, setTimeZone] = useState(getViewerTimeZone);
+  const [hour12] = useState(() => usesHour12(navigator.language));
+  const [weekStart] = useState(() => getWeekStart(navigator.language));
+  const { overview, getSlots, retry, refresh } = useCallAvailability(timeZone);
 
-  const rangeEnd = useMemo(() => addDays(rangeStart, RANGE_DAYS - 1), [rangeStart]);
-  const overview = overviewState.status === "ready" ? overviewState.data : null;
-  const selectedEvent = useMemo(
-    () => overview?.eventTypes.find((eventType) => eventType.id === selectedEventId) ?? null,
-    [overview, selectedEventId],
+  const [pickedCallId, setPickedCallId] = useState<number | null>(null);
+  const [placeIndex, setPlaceIndex] = useState(0);
+  const [browsedMonth, setBrowsedMonth] = useState<string | null>(null);
+  const [pickedDay, setPickedDay] = useState<string | null>(null);
+  const [pickedStart, setPickedStart] = useState<number | null>(null);
+  const [previewHour, setPreviewHour] = useState<number | null>(null);
+  const [stage, setStage] = useState<"time" | "details">("time");
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [emailMissing, setEmailMissing] = useState(false);
+  const [submission, setSubmission] = useState<Submission>({ status: "idle" });
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const timesRef = useRef<HTMLElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  const summaryRef = useRef<HTMLHeadingElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+
+  const calls = overview.status === "ready" ? overview.data.eventTypes : [];
+  const call =
+    calls.find(({ id }) => id === pickedCallId) ??
+    calls.find(({ id }) => overview.status === "ready" && id === overview.data.defaultEventTypeId) ??
+    calls[0];
+  const slots = call ? getSlots(call.id) : null;
+  const slotData = slots?.status === "ready" ? slots.data : null;
+  const availability = useMemo(
+    () => (slotData ? readAvailability(slotData, timeZone, openedAt) : null),
+    [slotData, timeZone, openedAt],
   );
-  const selectedLocation =
-    selectedEvent?.locations.length && selectedEvent.locations[selectedLocationIndex]
-      ? selectedEvent.locations[selectedLocationIndex]
-      : selectedEvent?.locations[0];
-  const slotDays = useMemo(() => {
-    const rangeKeys = buildDateRange(rangeStart);
-    const slotMap = slotsState.status === "ready" ? slotsState.data : {};
 
-    return rangeKeys.map((dateKey) => ({
-      dateKey,
-      label: formatLongDate(dateKey, viewerTimeZone),
-      ...formatShortDateParts(dateKey, viewerTimeZone),
-      slots: slotMap[dateKey] ?? [],
-    }));
-  }, [rangeStart, slotsState, viewerTimeZone]);
-  const selectedDay = slotDays.find((day) => day.dateKey === selectedDateKey) ?? null;
-  const selectedDaySlots = selectedDay?.slots ?? [];
-  const externalBookingHref = selectedEvent?.bookingUrl || overview?.profileUrl || fallbackCalPageHref;
-  const canGoBack = rangeStart > getLocalDateKey();
-  const isEmailValid = EMAIL_RE.test(formValues.email.trim());
-  const canSchedule =
-    Boolean(selectedEvent && selectedSlot && isEmailValid) && bookingState.status !== "submitting";
-  const canStepBack = step !== "date";
-  const canStepForward = step === "date" ? Boolean(selectedDateKey) : step === "time" ? Boolean(selectedSlot) : false;
-  const stepNumber = STEP_ORDER.indexOf(step) + 1;
+  const lengthInMinutes = call?.lengthInMinutes ?? 30;
+  const today = readClock(openedAt, timeZone).dayKey;
+  // Without a choice yet, the first open day: there is always a time on screen to pick.
+  const day = pickedDay && availability?.days[pickedDay] ? pickedDay : (availability?.openDays[0] ?? null);
+  const dayTimes = (day && availability?.days[day]) || [];
+  const picked = dayTimes.find(({ start }) => start === pickedStart) ?? null;
+  // Before Cal answers, the last days of a month are a poor guess for where the first opening will be.
+  const month = browsedMonth ?? monthOf(day ?? (availability ? today : addDays(today, 3)));
+  const firstMonth = monthOf(availability?.openDays[0] ?? today);
+  const lastMonth = monthOf(availability?.openDays.at(-1) ?? today);
 
-  /* Both are settled while rendering, so new dates never show the last request's slots or keep a day
-     that is no longer among them. */
-  const slotsKey = selectedEventId ? `${selectedEventId}|${rangeStart}|${viewerTimeZone}` : null;
-  const [requestedSlotsKey, setRequestedSlotsKey] = useState<string | null>(null);
-  if (slotsKey && slotsKey !== requestedSlotsKey) {
-    setRequestedSlotsKey(slotsKey);
-    setSlotsState({ status: "loading" });
+  const isBroken =
+    overview.status === "error" || slots?.status === "error" || (overview.status === "ready" && !calls.length);
+  const squareHours = availability ? getHourBuckets(availability)[0].hours : 1;
+  const isEmpty = availability !== null && !availability.openDays.length;
+  const isSending = submission.status === "sending";
+  const range = picked ? formatTimeRange(picked.start, lengthInMinutes, timeZone, hour12) : null;
+  const place = getPlace(call?.locations[placeIndex] ?? call?.locations[0]);
+
+  function clearNotice() {
+    setSubmission((current) => (current.status === "sending" ? current : { status: "idle" }));
   }
 
-  if (selectedDateKey && !buildDateRange(rangeStart).includes(selectedDateKey)) {
-    setSelectedDateKey(null);
-    setSelectedSlot(null);
-    setStep("date");
+  function pickDay(dayKey: string) {
+    hapticTick();
+    clearNotice();
+    flushSync(() => {
+      setPickedDay(dayKey);
+      setPreviewHour(null);
+      // A time belongs to its day: keeping it would leave the details pointing at another date.
+      if (dayKey !== day) setPickedStart(null);
+    });
+    // On a short screen the times sit below the fold.
+    timesRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
-  useEffect(() => {
-    const controller = new AbortController();
+  function pickTime(time: OpenTime) {
+    hapticTick();
+    clearNotice();
+    flushSync(() => {
+      setPickedDay(day);
+      setPickedStart(time.start);
+      setStage("details");
+    });
 
-    fetch("/api/cal/booking", {
-      signal: controller.signal,
-      cache: "no-store",
-    })
-      .then(async (response) => {
-        const payload = (await response.json()) as CalOverviewResponse & { error?: string };
+    if (backRef.current?.offsetParent) {
+      rootRef.current?.parentElement?.scrollTo({ top: 0 });
+      summaryRef.current?.focus({ preventScroll: true });
+    } else if (!form.name && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      nameRef.current?.focus({ preventScroll: true });
+    }
+  }
 
-        if (!response.ok) {
-          throw new Error(payload.error || "Could not load booking options.");
-        }
+  function backToTimes() {
+    flushSync(() => setStage("time"));
+    timesRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus();
+  }
 
-        return payload;
-      })
-      .then((payload) => {
-        setOverviewState({ status: "ready", data: payload });
-        setSelectedEventId(payload.defaultEventTypeId);
-        setViewerTimeZone((current) => current || payload.timeZone || "UTC");
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) {
-          return;
-        }
+  function changeTimeZone(next: string) {
+    setTimeZone(next);
+    setBrowsedMonth(null);
+    // The picked moment stays; the day it falls on may not.
+    if (pickedStart) setPickedDay(readClock(pickedStart, next).dayKey);
+  }
 
-        setOverviewState({
-          status: "error",
-          error: error instanceof Error ? error.message : "Could not load booking options.",
-        });
-      });
+  function restart() {
+    setSubmission({ status: "idle" });
+    setBrowsedMonth(null);
+    setPickedDay(null);
+    setPickedStart(null);
+    setStage("time");
+    setForm((current) => ({ ...current, notes: "" }));
+    retry();
+  }
 
-    return () => controller.abort();
-  }, []);
+  async function book(event: FormEvent) {
+    event.preventDefault();
+    if (!call || !picked || isSending) return;
 
-  // A layout effect, so the last request is cancelled as new dates commit: a late reply can't replace their loading state.
-  useLayoutEffect(() => {
-    if (!selectedEventId) {
+    if (!EMAIL_RE.test(form.email.trim())) {
+      setEmailMissing(true);
+      emailRef.current?.focus();
       return;
     }
 
-    const controller = new AbortController();
-    const query = new URLSearchParams({
-      eventTypeId: String(selectedEventId),
-      start: rangeStart,
-      end: rangeEnd,
-      timeZone: viewerTimeZone,
-    });
-
-    fetch(`/api/cal/booking/slots?${query.toString()}`, {
-      signal: controller.signal,
-      cache: "no-store",
-    })
-      .then(async (response) => {
-        const payload = (await response.json()) as { ok?: boolean; slots?: CalSlotMap; error?: string };
-
-        if (!response.ok || !payload.ok || !payload.slots) {
-          throw new Error(payload.error || "Could not load availability.");
-        }
-
-        return payload.slots;
-      })
-      .then((slots) => {
-        if (controller.signal.aborted) {
-          return;
-        }
-
-        setSlotsState({ status: "ready", data: slots });
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) {
-          return;
-        }
-
-        setSlotsState({
-          status: "error",
-          error: error instanceof Error ? error.message : "Could not load availability.",
-        });
-      });
-
-    return () => controller.abort();
-  }, [rangeEnd, rangeStart, selectedEventId, viewerTimeZone]);
-
-  function handleEventSelect(eventTypeId: number) {
-    startTransition(() => {
-      setSelectedEventId(eventTypeId);
-      setSelectedLocationIndex(0);
-      setSelectedDateKey(null);
-      setSelectedSlot(null);
-      setStep("date");
-      setBookingState({ status: "idle" });
-    });
-  }
-
-  function handleWeekShift(direction: -1 | 1) {
-    if (direction === -1 && !canGoBack) {
-      return;
-    }
-
-    startTransition(() => {
-      setRangeStart(addDays(rangeStart, direction * RANGE_DAYS));
-      setSelectedDateKey(null);
-      setSelectedSlot(null);
-      setStep("date");
-      setBookingState({ status: "idle" });
-    });
-  }
-
-  function handleDateSelect(dateKey: string) {
-    startTransition(() => {
-      setSelectedDateKey(dateKey);
-      setSelectedSlot(null);
-      setStep("time");
-      setBookingState({ status: "idle" });
-    });
-  }
-
-  function handleSlotSelect(slot: string) {
-    startTransition(() => {
-      setSelectedSlot(slot);
-      setStep("details");
-      setBookingState({ status: "idle" });
-    });
-  }
-
-  function goToPreviousStep() {
-    if (step === "details") {
-      setStep("time");
-      return;
-    }
-
-    if (step === "time") {
-      setStep("date");
-    }
-  }
-
-  function goToNextStep() {
-    if (step === "date" && selectedDateKey) {
-      setStep("time");
-      return;
-    }
-
-    if (step === "time" && selectedSlot) {
-      setStep("details");
-    }
-  }
-
-  function restartBookingFlow() {
-    startTransition(() => {
-      setBookingState({ status: "idle" });
-      setCopyStatus("idle");
-      setStep("date");
-      setSelectedDateKey(null);
-      setSelectedSlot(null);
-      setRangeStart(getLocalDateKey());
-      setFormValues({ name: "", email: "", notes: "" });
-    });
-  }
-
-  async function handleBookingSubmit() {
-    if (!selectedEvent || !selectedSlot || !isEmailValid || bookingState.status === "submitting") {
-      return;
-    }
-
-    setBookingState({ status: "submitting" });
+    setSubmission({ status: "sending" });
 
     try {
       const response = await fetch("/api/cal/booking", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          eventTypeId: selectedEvent.id,
-          start: selectedSlot,
-          name: formValues.name,
-          email: formValues.email,
-          notes: formValues.notes,
-          timeZone: viewerTimeZone,
-          location: selectedLocation,
+          eventTypeId: call.id,
+          start: new Date(picked.start).toISOString(),
+          ...form,
+          timeZone,
+          location: call.locations[placeIndex] ?? call.locations[0],
         }),
       });
-
-      const payload = (await response.json()) as {
-        ok?: boolean;
-        booking?: BookingSuccess;
-        error?: string;
-      };
-
-      if (!response.ok || !payload.ok || !payload.booking) {
-        throw new Error(payload.error || "Could not create the booking.");
+      const payload = (await response.json()) as { booking?: Omit<BookingResult, "place"> };
+      if (!response.ok || !payload.booking) throw new Error("Booking refused");
+      setSubmission({ status: "booked", booking: { ...payload.booking, lengthInMinutes, place } });
+    } catch {
+      // Most refusals mean someone was quicker. Ask what is open now before saying so.
+      const latest = await refresh(call.id);
+      const isTaken = latest !== null && !Object.values(latest).flat().some(({ start }) => Date.parse(start) === picked.start);
+      setSubmission({ status: isTaken ? "taken" : "failed" });
+      if (isTaken) {
+        setPickedStart(null);
+        setStage("time");
       }
-
-      setBookingState({ status: "success", booking: payload.booking });
-    } catch (error) {
-      setBookingState({
-        status: "error",
-        error: error instanceof Error ? error.message : "Could not create the booking.",
-      });
     }
   }
 
-  async function handleCopyMeetingUrl(meetingUrl: string) {
-    const ok = await copyTextToClipboard(meetingUrl);
-    if (ok) {
-      setCopyStatus("copied");
-      window.setTimeout(() => setCopyStatus("idle"), 1800);
-    } else {
-      setCopyStatus("error");
-      window.setTimeout(() => setCopyStatus("idle"), 2200);
-    }
+  if (submission.status === "booked") {
+    return (
+      <div className={styles.root}>
+        <BookingConfirmation booking={submission.booking} timeZone={timeZone} hour12={hour12} onRestart={restart} />
+      </div>
+    );
   }
+
+  const mailAction = (
+    <a href={MAIL_HREF} className={styles.action} aria-label="Write an email">
+      <BookingButtonAscii className={styles.actionField} clearance="text" quietQuery={QUIET_FIELD_QUERY} directional glitch />
+      <GlitchText className={styles.actionLabel} text="Write an email" seed={51} />
+      <GlitchText className={styles.actionMark} text="↗" seed={53} />
+    </a>
+  );
 
   return (
-    <div className={styles.root}>
-      <div className={styles.flowShell}>
-        <header className={styles.header}>
-          <div className={styles.headerLine}>
-            <h2 className={styles.title}>Schedule a call</h2>
-            <div className={styles.headerControls}>
-              {bookingState.status === "success" ? (
+    <div ref={rootRef} className={styles.root}>
+      <header className={styles.header}>
+        <h2 className={styles.title}>Book a call</h2>
+        <a href={`mailto:${contactContent.email}`} className={`text-link ${styles.quietAction}`}>
+          {contactContent.email}
+        </a>
+      </header>
+
+      {isBroken ? (
+        <section className={styles.message} role="alert">
+          <h3 className={styles.panelTitle}>The calendar isn&apos;t loading</h3>
+          <p>Try again in a moment, or pick a time on Cal.com instead.</p>
+          <div className={styles.actions}>
+            <button type="button" className={styles.action} aria-label="Try again" onClick={retry}>
+              <BookingButtonAscii className={styles.actionField} clearance="text" quietQuery={QUIET_FIELD_QUERY} directional glitch />
+              <GlitchText className={styles.actionLabel} text="Try again" seed={41} />
+            </button>
+            <a
+              href={call?.bookingUrl || getCalPageHref(normalizeCalLink(calLink))}
+              target="_blank"
+              rel="noreferrer"
+              className={styles.action}
+              aria-label="Open Cal.com"
+            >
+              <BookingButtonAscii className={styles.actionField} clearance="text" quietQuery={QUIET_FIELD_QUERY} directional glitch />
+              <GlitchText className={styles.actionLabel} text="Open Cal.com" seed={44} />
+              <GlitchText className={styles.actionMark} text="↗" seed={46} />
+            </a>
+          </div>
+        </section>
+      ) : (
+        <div className={styles.board} data-stage={stage} data-empty={isEmpty || undefined}>
+          <section className={styles.dayPanel} aria-label="Day">
+            <div className={styles.strip}>
+              <div className={styles.lengths} role="group" aria-label="Call length">
+                {[...calls]
+                  .sort((a, b) => a.lengthInMinutes - b.lengthInMinutes)
+                  .map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      className={styles.length}
+                      aria-pressed={option === call}
+                      onClick={() => {
+                        clearNotice();
+                        setPlaceIndex(0);
+                        setPickedCallId(option.id);
+                      }}
+                    >
+                      {option.lengthInMinutes} min
+                    </button>
+                  ))}
+              </div>
+            </div>
+
+            <div className={styles.panelHead}>
+              <h3 className={styles.panelTitle} aria-live="polite">
+                {formatMonth(month)}
+              </h3>
+              <div className={styles.monthNav}>
                 <button
                   type="button"
-                  className={styles.restartButton}
-                  aria-label="Start a new booking"
-                  onClick={restartBookingFlow}
+                  aria-label="Previous month"
+                  disabled={!availability || month <= firstMonth}
+                  onClick={() => setBrowsedMonth(shiftMonth(month, -1))}
                 >
-                  Restart
+                  ←
                 </button>
-              ) : (
-                <>
-                  <span className={styles.stepCounter}>Step {stepNumber}</span>
-                  <div className={styles.stepNav} aria-label="Booking step navigation">
-                    <button
-                      type="button"
-                      className={styles.stepNavButton}
-                      aria-label="Previous step"
-                      onClick={goToPreviousStep}
-                      disabled={!canStepBack}
-                    >
-                      ←
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.stepNavButton}
-                      aria-label="Next step"
-                      onClick={goToNextStep}
-                      disabled={!canStepForward}
-                    >
-                      →
-                    </button>
-                  </div>
-                </>
-              )}
+                <button
+                  type="button"
+                  aria-label="Next month"
+                  disabled={!availability || month >= lastMonth}
+                  onClick={() => setBrowsedMonth(shiftMonth(month, 1))}
+                >
+                  →
+                </button>
+              </div>
             </div>
-          </div>
-        </header>
 
-        <div className={styles.body}>
-          <div className={styles.sheetLayout}>
-            <div className={styles.sheetAside}>
-              {overviewState.status === "error" ? (
-                <div className={styles.fallbackPanel}>
-                  <span className={`section-label ${styles.metaTitle}`}>Booking unavailable</span>
-                  <p className={styles.fallbackBody}>{overviewState.error}</p>
-                  <a
-                    href={externalBookingHref}
-                    target="_blank"
-                    rel="noreferrer"
-                    className={styles.primaryLink}
-                  >
-                    Open booking page
-                  </a>
+            <div className={styles.weeks}>
+              <BookingCalendar
+                monthKey={month}
+                weekStart={weekStart}
+                today={today}
+                availability={availability}
+                lengthInMinutes={lengthInMinutes}
+                selectedDay={day}
+                markedHour={previewHour ?? picked?.hour ?? null}
+                onSelect={pickDay}
+              />
+            </div>
+            {isEmpty ? null : (
+              <p className={styles.legend}>
+                Each square is {squareHours === 1 ? "an hour" : "two hours"}, lit when it&apos;s open.
+              </p>
+            )}
+          </section>
+
+          {isEmpty ? (
+            <section className={styles.emptyPanel}>
+              <h3 className={styles.panelTitle}>No open times right now</h3>
+              <p>Nothing is free in the next three months. Write to me and we&apos;ll find a time together.</p>
+              <div className={styles.actions}>{mailAction}</div>
+            </section>
+          ) : (
+            <>
+              <section ref={timesRef} className={styles.timePanel} aria-label="Time">
+                <div className={styles.strip}>
+                  <TimeZonePicker value={timeZone} at={dayTimes[0]?.start ?? openedAt} onChange={changeTimeZone} />
                 </div>
-              ) : overviewState.status === "loading" ? (
-                <BookingSkeleton />
-              ) : !overview || overview.eventTypes.length === 0 || !selectedEvent ? (
-                <div className={styles.fallbackPanel}>
-                  <span className={`section-label ${styles.metaTitle}`}>No public event types</span>
-                  <p className={styles.fallbackBody}>The hosted Cal.com page is available as a fallback.</p>
-                  <a
-                    href={externalBookingHref}
-                    target="_blank"
-                    rel="noreferrer"
-                    className={styles.primaryLink}
-                  >
-                    Open booking page
-                  </a>
+                <div className={styles.panelHead}>
+                  <h3 className={styles.panelTitle} data-waiting={!day || undefined} aria-live="polite">
+                    {day ? formatDay(day) : "Finding times"}
+                  </h3>
                 </div>
-              ) : bookingState.status === "success" ? (
-                <div className={styles.successStack}>
-                  <p className={styles.successHeadline}>Call scheduled</p>
-                  <p className={styles.messageText}>
-                    {formatSlotSummary(bookingState.booking.start, viewerTimeZone)}. Confirmation emailed to{" "}
-                    {bookingState.booking.attendeeEmail}.
+                {submission.status === "taken" ? (
+                  <p className={styles.notice} role="alert">
+                    That time was just taken. These are still open.
                   </p>
-                  {bookingState.booking.meetingUrl ? (
-                    <div className={styles.meetingLinkRow}>
-                      <a
-                        href={bookingState.booking.meetingUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className={styles.meetingUrl}
-                      >
-                        {bookingState.booking.meetingUrl}
-                      </a>
-                      <div className={styles.meetingActions}>
-                        <button
-                          type="button"
-                          className={styles.copyLinkAction}
-                          onClick={() => handleCopyMeetingUrl(bookingState.booking.meetingUrl!)}
-                        >
-                          {copyStatus === "copied"
-                            ? "Copied"
-                            : copyStatus === "error"
-                              ? "Copy failed"
-                              : "Copy link"}
-                        </button>
-                        <AddToCalendar
-                          start={bookingState.booking.start}
-                          end={bookingState.booking.end}
-                          lengthInMinutes={
-                            bookingState.booking.lengthInMinutes ?? selectedEvent.lengthInMinutes
-                          }
-                          meetingUrl={bookingState.booking.meetingUrl}
-                          uid={bookingState.booking.uid}
-                        />
+                ) : null}
+                {day && availability ? (
+                  <BookingTimes
+                    dayKey={day}
+                    times={dayTimes}
+                    minutes={availability.minutes}
+                    maxRows={availability.maxHoursPerDay}
+                    timeZone={timeZone}
+                    hour12={hour12}
+                    selected={picked?.start ?? null}
+                    onSelect={pickTime}
+                    onPreview={setPreviewHour}
+                  />
+                ) : (
+                  <div className={styles.times} data-pairs="" data-waiting="" aria-hidden="true">
+                    {WAITING_ROWS.map((row) => (
+                      <div key={row} className={styles.timeRow}>
+                        <i style={{ "--wave": row } as CSSProperties} />
+                        <i style={{ "--wave": row + 1 } as CSSProperties} />
                       </div>
-                    </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <form className={styles.detailsPanel} aria-label="Your details" noValidate onSubmit={(event) => void book(event)}>
+                <div className={styles.strip}>
+                  {call && call.locations.length > 1 ? (
+                    <label className={styles.zone}>
+                      <span aria-hidden="true">{place}</span>
+                      <span className={styles.zoneMark} aria-hidden="true" />
+                      <select
+                        aria-label="Where to talk"
+                        value={placeIndex}
+                        onChange={(event) => setPlaceIndex(Number(event.target.value))}
+                      >
+                        {call.locations.map((location, index) => (
+                          <option key={index} value={index}>
+                            {getPlace(location) || `Option ${index + 1}`}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                   ) : (
-                    <AddToCalendar
-                      start={bookingState.booking.start}
-                      end={bookingState.booking.end}
-                      lengthInMinutes={bookingState.booking.lengthInMinutes ?? selectedEvent.lengthInMinutes}
-                      meetingUrl={null}
-                      uid={bookingState.booking.uid}
-                    />
+                    <span>{place}</span>
                   )}
                 </div>
-              ) : (
-                <div className={styles.widgetSection}>
-                  <div className={styles.guidedShell} data-step={step}>
-                    <aside className={styles.contextPane}>
-                      <div className={styles.utilityLinks}>
-                        <a href={`mailto:${contactContent.email}`} className={`text-link ${styles.inlineLink}`}>
-                          Email
-                        </a>
-                        <a
-                          href={externalBookingHref}
-                          target="_blank"
-                          rel="noreferrer"
-                          className={`text-link ${styles.inlineLink}`}
-                        >
-                          Cal.com
-                        </a>
-                      </div>
-
-                      {overview.eventTypes.length > 1 ? (
-                        <div className={styles.eventPicker} aria-label="Select call type">
-                          {overview.eventTypes.map((eventType) => {
-                            const isActive = eventType.id === selectedEvent.id;
-
-                            return (
-                              <button
-                                key={eventType.id}
-                                type="button"
-                                className={styles.eventButton}
-                                data-active={isActive}
-                                onClick={() => handleEventSelect(eventType.id)}
-                              >
-                                <span className={styles.eventButtonTitle}>{eventType.title}</span>
-                                <span className={styles.eventButtonMeta}>{eventType.lengthInMinutes} min</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <div className={styles.singleEvent}>
-                          <span className={`section-label ${styles.metaTitle}`}>Call type</span>
-                          <p className={styles.eventTitle}>{selectedEvent.title}</p>
-                          <p className={styles.eventBody}>{selectedEvent.lengthInMinutes} min</p>
-                        </div>
-                      )}
-                    </aside>
-
-                    <section className={styles.stepPane} aria-live="polite">
-                      <div key={step} className={styles.stepContent}>
-                        {step === "date" ? (
-                          <>
-                          <div className={styles.stepTop}>
-                            <div>
-                              <p className={styles.stepTitle}>{formatMonthRange(rangeStart, rangeEnd, viewerTimeZone)}</p>
-                            </div>
-                            <div className={styles.navGroup}>
-                              <button
-                                type="button"
-                                className={styles.navButton}
-                                onClick={() => handleWeekShift(-1)}
-                                disabled={!canGoBack}
-                              >
-                                Prev
-                              </button>
-                              <button
-                                type="button"
-                                className={styles.navButton}
-                                onClick={() => handleWeekShift(1)}
-                              >
-                                Next
-                              </button>
-                            </div>
-                          </div>
-
-                          {slotsState.status === "error" ? (
-                            <div className={styles.inlineNotice}>
-                              <p className={styles.messageText}>{slotsState.error}</p>
-                            </div>
-                          ) : (
-                            <div className={styles.dateGrid}>
-                              {slotDays.map((day) => (
-                                <button
-                                  key={day.dateKey}
-                                  type="button"
-                                  className={styles.dateButton}
-                                  aria-label={day.label}
-                                  data-active={day.dateKey === selectedDateKey}
-                                  data-loading={slotsState.status === "loading"}
-                                  disabled={slotsState.status === "loading"}
-                                  onClick={() => handleDateSelect(day.dateKey)}
-                                >
-                                  <span className={styles.dateButtonPrimary}>
-                                    <span className={styles.dateButtonDay}>{day.dayNum}</span>
-                                    <span className={styles.dateButtonWeek}>{day.weekday}</span>
-                                  </span>
-                                  <span className={styles.dateButtonMeta}>
-                                    {slotsState.status === "loading"
-                                      ? "..."
-                                      : day.slots.length
-                                        ? `${day.slots.length} slots`
-                                        : "No slots"}
-                                  </span>
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                          </>
-                        ) : null}
-
-                        {step === "time" ? (
-                          <>
-                          <div className={styles.stepTop}>
-                            <div>
-                              <p className={styles.stepTitle}>
-                                {selectedDateKey ? formatLongDate(selectedDateKey, viewerTimeZone) : "Choose time"}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className={styles.timeGrid}>
-                            <div className={styles.timeGridInner}>
-                              {slotsState.status === "loading" ? (
-                                SKELETON_SLOTS.map((slot) => <span key={slot} className={styles.skeletonSlot} />)
-                              ) : selectedDaySlots.length ? (
-                                selectedDaySlots.map((slot) => (
-                                  <button
-                                    key={slot.start}
-                                    type="button"
-                                    className={styles.slotButton}
-                                    data-active={selectedSlot === slot.start}
-                                    onClick={() => handleSlotSelect(slot.start)}
-                                  >
-                                    {formatSlotTime(slot.start, viewerTimeZone)}
-                                  </button>
-                                ))
-                              ) : (
-                                <div className={styles.emptyState}>
-                                  <p className={styles.emptyText}>No availability on this date.</p>
-                                  <button
-                                    type="button"
-                                    className={styles.secondaryAction}
-                                    onClick={() => {
-                                      setSelectedDateKey(null);
-                                      setSelectedSlot(null);
-                                      setStep("date");
-                                    }}
-                                  >
-                                    Choose another date
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                          </>
-                        ) : null}
-
-                        {step === "details" ? (
-                          <form
-                          className={styles.formGrid}
-                          onSubmit={(event) => {
-                            event.preventDefault();
-                            void handleBookingSubmit();
-                          }}
-                        >
-                          <div className={styles.stepTop}>
-                            <div>
-                              <p className={styles.stepTitle}>
-                                {selectedSlot ? formatSlotSummary(selectedSlot, viewerTimeZone) : "Add details"}
-                              </p>
-                            </div>
-                          </div>
-
-                          {selectedEvent.locations.length > 1 ? (
-                            <label className={styles.field}>
-                              <span className={`section-label ${styles.metaTitle}`}>Location</span>
-                              <select
-                                className={styles.input}
-                                value={selectedLocationIndex}
-                                onChange={(event) => setSelectedLocationIndex(Number(event.target.value))}
-                              >
-                                {selectedEvent.locations.map((location, index) => (
-                                  <option key={`${location.type || "location"}-${index}`} value={index}>
-                                    {getLocationLabel(location, index)}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                          ) : null}
-
-                          <div className={styles.formFields}>
-                            <label className={styles.field}>
-                              <span className={`section-label ${styles.metaTitle}`}>Name</span>
-                              <input
-                                className={styles.input}
-                                type="text"
-                                value={formValues.name}
-                                onChange={(event) =>
-                                  setFormValues((current) => ({ ...current, name: event.target.value }))
-                                }
-                                autoComplete="name"
-                              />
-                            </label>
-
-                            <label className={styles.field}>
-                              <span className={`section-label ${styles.metaTitle}`}>Email</span>
-                              <input
-                                className={styles.input}
-                                type="email"
-                                value={formValues.email}
-                                onChange={(event) =>
-                                  setFormValues((current) => ({ ...current, email: event.target.value }))
-                                }
-                                autoComplete="email"
-                                required
-                              />
-                            </label>
-                          </div>
-
-                          {bookingState.status === "error" ? (
-                            <p className={styles.formError}>{bookingState.error}</p>
-                          ) : null}
-                          </form>
-                        ) : null}
-                      </div>
-
-                      <div className={styles.actionBar}>
-                        <button
-                          type="button"
-                          className={styles.primaryLink}
-                          disabled={!canSchedule}
-                          onClick={() => void handleBookingSubmit()}
-                        >
-                          {bookingState.status === "submitting" ? "Booking..." : "Schedule call"}
-                        </button>
-                      </div>
-                    </section>
-                  </div>
+                <div className={styles.panelHead}>
+                  <h3 ref={summaryRef} className={styles.panelTitle} data-waiting={!picked || undefined} tabIndex={-1}>
+                    {day ? <span className={styles.summaryDay}>{formatDay(day)}, </span> : null}
+                    {range ?? (
+                      <>
+                        <span aria-hidden="true">--:-- – --:--</span>
+                        <span className="sr-only">No time picked yet</span>
+                      </>
+                    )}
+                  </h3>
+                  <button ref={backRef} type="button" className={`text-link ${styles.back}`} onClick={backToTimes}>
+                    Change
+                  </button>
                 </div>
-              )}
-            </div>
-          </div>
+
+                <div className={styles.fields}>
+                  <label className={styles.field}>
+                    <span>Name</span>
+                    <input
+                      ref={nameRef}
+                      type="text"
+                      name="name"
+                      autoComplete="name"
+                      maxLength={160}
+                      value={form.name}
+                      onChange={(event) => setForm({ ...form, name: event.target.value })}
+                    />
+                  </label>
+                  <label className={styles.field} data-invalid={emailMissing || undefined}>
+                    <span>Email</span>
+                    <input
+                      ref={emailRef}
+                      type="email"
+                      name="email"
+                      inputMode="email"
+                      autoComplete="email"
+                      required
+                      maxLength={320}
+                      aria-invalid={emailMissing}
+                      aria-describedby={emailMissing ? "booking-email-error" : undefined}
+                      value={form.email}
+                      onChange={(event) => {
+                        setEmailMissing(false);
+                        setForm({ ...form, email: event.target.value });
+                      }}
+                    />
+                    {emailMissing ? (
+                      <em id="booking-email-error" role="alert">
+                        Enter the email the invite should go to.
+                      </em>
+                    ) : null}
+                  </label>
+                  <label className={styles.field}>
+                    <span>What&apos;s it about? Optional</span>
+                    <textarea
+                      name="notes"
+                      rows={1}
+                      maxLength={2000}
+                      value={form.notes}
+                      onChange={(event) => setForm({ ...form, notes: event.target.value })}
+                    />
+                  </label>
+                  {submission.status === "failed" ? (
+                    <p className={styles.notice} role="alert">
+                      The booking didn&apos;t go through. Try once more, or write to {contactContent.email}.
+                    </p>
+                  ) : null}
+                </div>
+
+                {/* Glyphs only once there is a time to book: the button wakes up when it can be used. */}
+                <button
+                  type="submit"
+                  className={`${styles.action} ${styles.submit}`}
+                  disabled={!picked}
+                  aria-disabled={isSending || undefined}
+                  aria-label={
+                    picked && day
+                      ? isSending
+                        ? "Booking"
+                        : `Book call, ${formatDay(day, "long")}, ${range}`
+                      : undefined
+                  }
+                >
+                  {picked ? (
+                    <>
+                      <BookingButtonAscii key={`field-${isSending}`} className={styles.actionField} clearance="text" quietQuery={QUIET_FIELD_QUERY} directional glitch />
+                      <GlitchText key={`label-${isSending}`} className={styles.actionLabel} text={isSending ? "Booking" : "Book call"} seed={31} />
+                      {isSending ? (
+                        <span className={styles.wait} aria-hidden="true" />
+                      ) : (
+                        <GlitchText className={styles.actionMark} text="→" seed={33} />
+                      )}
+                    </>
+                  ) : (
+                    <span className={styles.actionLabel}>Pick a time</span>
+                  )}
+                </button>
+              </form>
+            </>
+          )}
         </div>
-      </div>
+      )}
     </div>
   );
 }

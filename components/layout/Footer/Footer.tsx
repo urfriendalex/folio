@@ -706,7 +706,7 @@ export function Footer() {
                     ) : null}
                     <CalBookingTrigger className={styles.bookingButton}>
                       <BookingButtonAscii className={styles.bookingButtonCanvas} />
-                      <span className={styles.bookingButtonText}>Schedule a call</span>
+                      <span className={styles.bookingButtonText}>Book a call</span>
                       <span className={styles.bookingButtonMeta}>Cal.com</span>
                     </CalBookingTrigger>
                   </FooterReveal>
