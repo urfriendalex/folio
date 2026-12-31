@@ -1,6 +1,6 @@
-/* Book a call: day, time and details side by side on one board.
-   Three marks carry the whole flow, so they are never used for anything else here:
-   solid ink = what you picked · a lit square = an open hour · glyphs = something you can press now. */
+/* Book a call: day, time and details side by side on one board, or in turn where they don't fit.
+   Two marks carry the whole flow, so they are never used for anything else here:
+   solid ink = what you picked · glyphs = something you can press now. */
 
 $narrow: "(max-width: 48rem)";
 $stacked: "(max-width: 70rem)";
@@ -18,6 +18,26 @@ $hover: "(hover: hover) and (pointer: fine)";
   color: var(--overlay-immersive-scrim);
 }
 
+/* A panel that takes another's place comes in from the side it lies on. */
+@mixin arrive {
+  transition:
+    opacity var(--duration-base) var(--ease-out),
+    translate var(--duration-base) var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+    translate: calc(var(--from, 0) * 1rem) 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity var(--duration-fast) var(--ease-out);
+
+    @starting-style {
+      translate: none;
+    }
+  }
+}
+
 .root {
   /* The glyph fields draw in the page ink; over the overlay that is its own foreground. */
   --fg-color: var(--overlay-fg);
@@ -26,8 +46,6 @@ $hover: "(hover: hover) and (pointer: fine)";
   --strip-height: 2.75rem;
   --day-height: clamp(3rem, 5.8svh, 3.5rem);
   --time-height: 2.75rem;
-  --square: 4px;
-  --square-gap: 2px;
   flex: 1 0 auto;
   display: flex;
   flex-direction: column;
@@ -39,14 +57,8 @@ $hover: "(hover: hover) and (pointer: fine)";
   padding-block: var(--header-height) clamp(1rem, 4svh, 2.5rem);
   color: var(--overlay-fg);
 
-  @media (max-width: 79.99rem) {
-    --square: 3px;
-  }
-
   @media (min-width: 120rem) and (min-height: 60rem) {
     --day-height: 4.75rem;
-    --square: 5px;
-    --square-gap: 3px;
     width: min(100%, 92rem);
   }
 }
@@ -132,7 +144,7 @@ $hover: "(hover: hover) and (pointer: fine)";
   }
 
   .times {
-    min-height: calc(var(--rows, 0) * (var(--time-height) + 1px));
+    min-height: calc(var(--rows, 0) * (var(--time-height) + 1px) + 0.9rem);
   }
 }
 
@@ -147,6 +159,7 @@ $hover: "(hover: hover) and (pointer: fine)";
   .board[data-stage="details"] {
     grid-template-columns: minmax(0, 1fr);
     max-width: 40rem;
+    border-bottom: 0;
 
     .dayPanel,
     .timePanel {
@@ -154,21 +167,14 @@ $hover: "(hover: hover) and (pointer: fine)";
     }
   }
 
-  .board[data-stage="time"] .detailsPanel {
+  .board:not([data-stage="details"]) .detailsPanel {
     display: none;
   }
 
   .detailsPanel {
+    @include arrive;
     padding-inline: 0;
     border-left: 0;
-    transition:
-      opacity var(--duration-base) var(--ease-out),
-      translate var(--duration-base) var(--ease-out);
-
-    @starting-style {
-      opacity: 0;
-      translate: 1rem 0;
-    }
   }
 }
 
@@ -203,6 +209,11 @@ $hover: "(hover: hover) and (pointer: fine)";
 @media #{$stacked} {
   .timePanel .strip {
     margin-right: 0;
+  }
+
+  .detailsPanel .strip {
+    margin-left: 0;
+    padding-inline: 0;
   }
 }
 
@@ -320,12 +331,12 @@ $hover: "(hover: hover) and (pointer: fine)";
   table-layout: fixed;
 
   th {
-    padding: 0 0.5rem 0.35rem;
+    padding: 0 0 0.35rem;
     color: var(--overlay-muted);
     font-size: var(--type-caption-size);
     font-weight: var(--type-weight-regular);
     line-height: var(--type-leading-label);
-    text-align: left;
+    text-align: center;
   }
 
   td {
@@ -334,15 +345,12 @@ $hover: "(hover: hover) and (pointer: fine)";
 }
 
 .day {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  /* Close under its number: further down, the strip reads as belonging to the week below. */
-  gap: 0.5rem;
+  display: grid;
+  place-items: center;
   box-sizing: border-box;
   width: 100%;
   height: var(--day-height);
-  padding: 0.6rem 0.5rem;
+  padding: 0;
   border: 0;
   background: transparent;
   color: color-mix(in srgb, var(--overlay-fg) 34%, transparent);
@@ -350,7 +358,6 @@ $hover: "(hover: hover) and (pointer: fine)";
   font-size: var(--type-ui-size);
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  text-align: left;
 }
 
 button.day {
@@ -390,57 +397,26 @@ button.day {
   }
 }
 
-.dayNumber[data-today] {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.25em;
-}
-
-.hours {
-  display: flex;
-  gap: var(--square-gap);
-  /* Availability lands as one sweep across the month, corner to corner. */
+.dayNumber {
+  /* Open days light up as one sweep across the month, corner to corner. */
   transition: opacity var(--duration-exit) var(--ease-out) calc(var(--wave) * 22ms);
 
   @starting-style {
-    opacity: 0;
-  }
-
-  i {
-    width: var(--square);
-    height: var(--square);
-    background: currentColor;
-    opacity: 0.16;
-  }
-
-  [data-open="some"] {
-    opacity: 0.55;
-  }
-
-  [data-open="all"] {
-    opacity: 1;
-  }
-
-  [data-marked] {
-    background: var(--taskbar-flag-blue);
-    opacity: 1;
+    opacity: 0.34;
   }
 }
 
-.month[data-dense] {
-  --square: 3px;
-  --square-gap: 1px;
-}
-
-/* While Cal answers, the empty squares are read through day by day. */
-.month[data-waiting="true"] .hours,
+/* While Cal answers, the days still to come are read through one by one. */
+.dayNumber[data-waiting],
 .times[data-waiting] i {
   animation: scan 1.4s steps(3, end) infinite;
   animation-delay: calc(var(--wave) * 90ms);
 }
 
-.month[data-waiting="true"] i {
-  opacity: 0.5;
+.dayNumber[data-today] {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
 }
 
 @keyframes scan {
@@ -453,14 +429,6 @@ button.day {
   20% {
     opacity: 1;
   }
-}
-
-.legend {
-  margin: auto 0 0;
-  padding-block: 0.9rem;
-  color: var(--overlay-muted);
-  font-size: var(--type-meta-size);
-  line-height: var(--type-leading-label);
 }
 
 /* —— Time zone / place —— */
@@ -539,9 +507,9 @@ button.day {
   /* Waiting: a dot where each time will be. */
   > i {
     align-self: center;
-    width: var(--square);
-    height: var(--square);
-    margin-block: calc((var(--time-height) - var(--square)) / 2);
+    width: 4px;
+    height: 4px;
+    margin-block: calc((var(--time-height) - 4px) / 2);
     background: currentColor;
     opacity: 0.4;
   }
@@ -613,25 +581,28 @@ button.day {
   display: none;
 }
 
+.back {
+  flex: none;
+  padding: 0.75rem 0;
+  border: 0;
+  background: transparent;
+  font-family: var(--font-body-stack);
+  font-size: var(--type-ui-size);
+  line-height: var(--type-leading-label);
+  cursor: pointer;
+
+  &::after {
+    top: calc(100% - 0.7rem);
+  }
+}
+
 @media #{$stacked} {
   .summaryDay {
     display: inline;
   }
 
-  .back {
+  .detailsPanel .back {
     display: block;
-    flex: none;
-    padding: 0.75rem 0;
-    border: 0;
-    background: transparent;
-    font-family: var(--font-body-stack);
-    font-size: var(--type-ui-size);
-    line-height: var(--type-leading-label);
-    cursor: pointer;
-
-    &::after {
-      top: calc(100% - 0.7rem);
-    }
   }
 }
 
@@ -775,6 +746,7 @@ button.day {
 }
 
 .actionLabel,
+.actionDetail,
 .actionMark {
   position: relative;
   z-index: 1;
@@ -782,6 +754,13 @@ button.day {
 
 .actionLabel {
   transition: text-shadow 180ms ease;
+}
+
+.actionDetail {
+  margin-left: auto;
+  color: var(--overlay-muted);
+  font-variant-numeric: tabular-nums;
+  text-transform: none;
 }
 
 .actionMark {
@@ -809,23 +788,6 @@ button.day {
   font-family: var(--font-pixel-square-stack);
   font-size: var(--type-body-size);
 
-  /* Its line is drawn once there is a time to book, the way a field's is when it is that field's turn. */
-  &::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto;
-    z-index: 1;
-    height: 1px;
-    background: var(--overlay-fg);
-    transform: scaleX(0);
-    transform-origin: left;
-    transition: transform var(--duration-draw) var(--ease-draw);
-  }
-
-  &:not(:disabled)::before {
-    transform: scaleX(1);
-  }
-
   &:disabled {
     color: var(--overlay-muted);
     cursor: default;
@@ -835,10 +797,16 @@ button.day {
     cursor: progress;
   }
 
+  /* On its own under the fields, a lone line above it reads as one more field: frame the whole button. */
   @media #{$stacked} {
     margin-left: 0;
     padding-inline: 1rem;
+    border: var(--rule);
   }
+}
+
+.next {
+  display: none;
 }
 
 /* The line that runs round the project bar while the next page loads (ProjectPage `.navWait`). */
@@ -1010,15 +978,16 @@ button.day {
   }
 }
 
-/* —— Phones —— */
+/* —— Phones: one question to a screen —— */
 
 @media #{$narrow} {
   .root {
-    --day-height: clamp(2.8rem, 6svh, 3.4rem);
+    --day-height: 3.25rem;
+    --time-height: 3.5rem;
     --panel-pad: 0rem;
     justify-content: flex-start;
     gap: 0;
-    padding-block: 0 max(1rem, env(safe-area-inset-bottom, 0px));
+    padding-block: 0;
   }
 
   /* The title shares the header row with Close, and keeps it: a long day scrolls away under both. */
@@ -1037,79 +1006,103 @@ button.day {
   }
 
   .board {
-    border-top: 0;
+    width: min(100%, 32rem);
+    padding-top: 1rem;
+    border: 0;
   }
 
-  .dayPanel .strip {
-    border: var(--rule);
+  .board:not([data-stage="day"]) .dayPanel,
+  .board:not([data-stage="time"]) .timePanel,
+  /* An empty month says nothing a sentence doesn't. */
+  .board[data-empty] .dayPanel {
+    display: none;
   }
 
-  .lengths {
-    flex: 1;
+  .dayPanel,
+  .timePanel {
+    @include arrive;
   }
 
-  .length {
-    flex: 1;
-
-    &:last-child {
-      border-right: 0;
-    }
+  .timePanel .back {
+    display: block;
   }
 
   .panelHead {
-    min-height: 3.25rem;
+    order: -2;
+    min-height: 3rem;
   }
 
-  .month th {
-    padding-inline: 0.35rem;
+  /* Under each title, in small type, the one thing about it that can still be changed. */
+  .strip {
+    order: -1;
+    height: 2.75rem;
+    margin-bottom: 0.75rem;
+    border: 0;
   }
 
-  .day {
-    gap: 0.4rem;
-    padding: 0.55rem 0.35rem;
-  }
+  .length {
+    padding: 0 1.25rem 0 0;
+    border: 0;
 
-  .legend {
-    padding-block: 0.6rem 0.9rem;
-  }
-
-  .month[data-dense] {
-    --square: 2px;
-  }
-
-  /* The day and whose clock its times are on share one line. */
-  .timePanel {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    border-top: var(--rule);
-    scroll-margin-block: var(--header-height) 1rem;
-
-    > :not(.strip, .panelHead) {
-      grid-column: 1 / -1;
-    }
-
-    .strip {
-      grid-area: 1 / 2;
-      justify-content: flex-end;
-      height: auto;
-      border: 0;
+    &[aria-pressed="true"] {
+      background: transparent;
+      color: var(--overlay-fg);
     }
   }
 
-  .times[data-pairs] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .day,
+  .time {
+    font-size: var(--type-body-size);
+  }
 
-    /* An odd last hour leaves half a row: carry its line across. */
-    &:has(> :last-child:nth-child(odd))::after {
-      content: "";
-      border-top: var(--rule);
+  .times {
+    border-bottom: var(--rule);
+    padding-bottom: 0;
+  }
+
+  /* A message starts where a step's title does. */
+  .message {
+    padding-top: 1rem;
+  }
+
+  .message .panelTitle,
+  .emptyPanel .panelTitle {
+    display: flex;
+    align-items: center;
+    min-height: 3rem;
+    margin-bottom: 0.5rem;
+  }
+
+  /* The way on is always in the same place, under the thumb. */
+  .next {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    display: block;
+    margin-top: auto;
+    padding-block: 1.5rem max(1rem, env(safe-area-inset-bottom, 0px));
+    background: linear-gradient(transparent, var(--overlay-immersive-scrim) 1.5rem);
+
+    .action {
+      min-height: 4rem;
+      border: 1px solid color-mix(in srgb, var(--overlay-fg) 44%, transparent);
+      font-family: var(--font-pixel-square-stack);
+      font-size: var(--type-body-size);
+      transition:
+        transform 140ms var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out);
+
+      &:disabled {
+        border-color: var(--overlay-line);
+        color: var(--overlay-muted);
+        cursor: default;
+      }
     }
   }
 
-  .detailsPanel .strip {
-    border-top: var(--rule);
+  .submit {
+    display: none;
   }
-
 
   .confirmation {
     padding-top: 0;
@@ -1125,31 +1118,18 @@ button.day {
     margin-top: 1rem;
     font-size: var(--type-contact-display-size);
   }
-
-  /* An empty month says nothing a sentence doesn't. */
-  .board[data-empty] .dayPanel {
-    display: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .month[data-waiting="true"] .hours,
+  .dayNumber[data-waiting],
   .times[data-waiting] i,
   .wait::before {
     animation: none;
   }
 
-  .hours,
+  .dayNumber,
   .calendarMenu {
     transition: none;
-  }
-
-  .detailsPanel {
-    transition: opacity var(--duration-fast) var(--ease-out);
-
-    @starting-style {
-      translate: none;
-    }
   }
 
   .action,
@@ -1162,8 +1142,7 @@ button.day {
     }
   }
 
-  .field::after,
-  .submit::before {
+  .field::after {
     transition: none;
   }
 }

@@ -14,7 +14,6 @@ type BookingTimesProps = {
   hour12: boolean;
   selected: number | null;
   onSelect: (time: OpenTime) => void;
-  onPreview: (hour: number | null) => void;
 };
 
 /** Beyond this the columns get too thin to read, and the times simply run on. */
@@ -30,7 +29,6 @@ export function BookingTimes({
   hour12,
   selected,
   onSelect,
-  onPreview,
 }: BookingTimesProps) {
   const isTable = minutes.length <= MAX_COLUMNS;
   const hours = [...new Set(times.map(({ hour }) => hour))];
@@ -47,7 +45,6 @@ export function BookingTimes({
       data-period={hour12 ? "" : undefined}
       style={{ "--columns": isTable ? minutes.length : 3, "--rows": isTable ? maxRows : 0 } as CSSProperties}
       onKeyDown={moveFocus}
-      onPointerLeave={() => onPreview(null)}
     >
       {rows.map((row) => (
         <div key={row[0].start} className={styles.timeRow}>
@@ -60,9 +57,6 @@ export function BookingTimes({
               aria-pressed={time.start === selected}
               tabIndex={time === tabStop ? 0 : -1}
               onClick={() => onSelect(time)}
-              onPointerEnter={(event) => {
-                if (event.pointerType === "mouse") onPreview(time.hour);
-              }}
             >
               {formatTime(time.start, timeZone, hour12)}
             </button>

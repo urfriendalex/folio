@@ -5,8 +5,6 @@ import {
   buildMonth,
   formatDay,
   formatTimeRange,
-  getBucketFill,
-  getHourBuckets,
   getWeekdays,
   readAvailability,
   shiftMonth,
@@ -56,18 +54,17 @@ describe("availability", () => {
     assert.deepEqual(readAvailability({}, "UTC", NOON).openDays, []);
   });
 
-  it("fills an hour only when every start in it is open", () => {
-    const at = (hour: number, minute: number) => ({ start: 0, hour, minute });
-    assert.equal(getBucketFill([at(10, 0), at(10, 30)], { from: 10, hours: 1 }, 30), "all");
-    assert.equal(getBucketFill([at(10, 0)], { from: 10, hours: 1 }, 30), "some");
-    assert.equal(getBucketFill([at(11, 0)], { from: 10, hours: 1 }, 30), "none");
-  });
-
-  it("folds long days into two-hour squares", () => {
-    assert.equal(getHourBuckets({ firstHour: 10, lastHour: 17 }).length, 8);
-    const night = getHourBuckets({ firstHour: 1, lastHour: 23 });
-    assert.equal(night.length, 12);
-    assert.deepEqual(night[0], { from: 0, hours: 2 });
+  it("counts the hours of the fullest day", () => {
+    const { maxHoursPerDay, minutes } = readAvailability(
+      {
+        "2027-01-05": [{ start: "2027-01-05T10:00:00Z" }, { start: "2027-01-05T10:30:00Z" }],
+        "2027-01-06": [{ start: "2027-01-06T10:00:00Z" }, { start: "2027-01-06T11:00:00Z" }],
+      },
+      "UTC",
+      NOON,
+    );
+    assert.equal(maxHoursPerDay, 2);
+    assert.deepEqual(minutes, [0, 30]);
   });
 });
 

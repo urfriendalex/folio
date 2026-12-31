@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
 import { BookingButtonAscii } from "@/components/layout/Footer/BookingButtonAscii";
 import { GlitchText } from "@/components/motion/GlitchText/GlitchText";
@@ -14,7 +14,6 @@ import {
   formatDay,
   formatMonth,
   formatTimeRange,
-  getHourBuckets,
   getWeekStart,
   monthOf,
   readAvailability,
@@ -32,6 +31,9 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EMPTY_FORM = { name: "", email: "", notes: "" };
 const MAIL_HREF = `mailto:${contactContent.email}?subject=${encodeURIComponent("Finding a time for a call")}`;
 const WAITING_ROWS = Array.from({ length: 8 }, (_, index) => index);
+
+/** What is on screen where the board doesn't fit whole: phones take all three in turn, tablets the last on its own. */
+type Stage = "day" | "time" | "details";
 
 type Submission =
   | { status: "idle" | "sending" | "failed" | "taken" }
@@ -51,13 +53,36 @@ function getPlace(location: CalLocation | undefined) {
   return location?.address ? name : name.replace(/-/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+type ActionFaceProps = {
+  label: string;
+  /** What pressing it takes along: the day or time picked so far. */
+  detail?: string | null;
+  isWaiting?: boolean;
+};
+
+/** Glyphs, label and arrow of a button that can be pressed. A new label scrambles in. */
+function ActionFace({ label, detail, isWaiting = false }: ActionFaceProps) {
+  return (
+    <>
+      <BookingButtonAscii key={`field-${label}`} className={styles.actionField} clearance="text" quietQuery={QUIET_FIELD_QUERY} directional glitch />
+      <GlitchText key={`label-${label}`} className={styles.actionLabel} text={label} seed={31} />
+      {detail ? <span className={styles.actionDetail}>{detail}</span> : null}
+      {isWaiting ? (
+        <span className={styles.wait} aria-hidden="true" />
+      ) : (
+        <GlitchText className={styles.actionMark} text="→" seed={33} />
+      )}
+    </>
+  );
+}
+
 type CalBookingOverlayContentProps = {
   calLink: string;
 };
 
 /**
  * Day, time and details on one board, each filled in by the one before it. Where they don't fit side by side,
- * the details take the board's place once a time is picked (`data-stage`, see the stylesheet).
+ * they take turns (`data-stage`, see the stylesheet).
  */
 export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentProps) {
   // The overlay only ever mounts in the browser, so the first render can use the visitor's own clock and habits.
@@ -72,16 +97,20 @@ export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentPr
   const [browsedMonth, setBrowsedMonth] = useState<string | null>(null);
   const [pickedDay, setPickedDay] = useState<string | null>(null);
   const [pickedStart, setPickedStart] = useState<number | null>(null);
-  const [previewHour, setPreviewHour] = useState<number | null>(null);
-  const [stage, setStage] = useState<"time" | "details">("time");
+  const [stage, setStage] = useState<Stage>("day");
+  /** The side the next panel comes in from: 1 going on, -1 going back, 0 as the overlay opens. */
+  const [direction, setDirection] = useState<0 | 1 | -1>(0);
   const [form, setForm] = useState(EMPTY_FORM);
   const [emailMissing, setEmailMissing] = useState(false);
   const [submission, setSubmission] = useState<Submission>({ status: "idle" });
 
   const rootRef = useRef<HTMLDivElement>(null);
+  const daysRef = useRef<HTMLElement>(null);
   const timesRef = useRef<HTMLElement>(null);
-  const backRef = useRef<HTMLButtonElement>(null);
+  const dayTitleRef = useRef<HTMLHeadingElement>(null);
   const summaryRef = useRef<HTMLHeadingElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
 
@@ -110,7 +139,6 @@ export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentPr
 
   const isBroken =
     overview.status === "error" || slots?.status === "error" || (overview.status === "ready" && !calls.length);
-  const squareHours = availability ? getHourBuckets(availability)[0].hours : 1;
   const isEmpty = availability !== null && !availability.openDays.length;
   const isSending = submission.status === "sending";
   const range = picked ? formatTimeRange(picked.start, lengthInMinutes, timeZone, hour12) : null;
@@ -120,39 +148,68 @@ export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentPr
     setSubmission((current) => (current.status === "sending" ? current : { status: "idle" }));
   }
 
+  function goTo(next: Stage, towards: 1 | -1) {
+    setStage(next);
+    setDirection(towards);
+  }
+
+  /** The panel that was just used is gone, so reading and tabbing go on from the new one's title. */
+  function startAt(title: HTMLElement | null) {
+    rootRef.current?.parentElement?.scrollTo({ top: 0 });
+    title?.focus({ preventScroll: true });
+  }
+
   function pickDay(dayKey: string) {
     hapticTick();
     clearNotice();
     flushSync(() => {
       setPickedDay(dayKey);
-      setPreviewHour(null);
       // A time belongs to its day: keeping it would leave the details pointing at another date.
-      if (dayKey !== day) setPickedStart(null);
+      if (dayKey !== day) {
+        setPickedStart(null);
+        setStage((current) => (current === "details" ? "time" : current));
+      }
     });
-    // On a short screen the times sit below the fold.
-    timesRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  /** Phones only: one button at the bottom leads through all three, and ends up booking the call. */
+  function goOn(event: MouseEvent) {
+    // The second tap of a double tap on Next lands on Book call: it must not book by itself.
+    if (stage === "details" && event.detail > 1) return;
+    hapticTick();
+    if (stage === "details") {
+      formRef.current?.requestSubmit();
+    } else if (stage === "day") {
+      flushSync(() => goTo("time", 1));
+      startAt(dayTitleRef.current);
+    } else {
+      flushSync(() => goTo("details", 1));
+      startAt(summaryRef.current);
+    }
   }
 
   function pickTime(time: OpenTime) {
     hapticTick();
     clearNotice();
+    const isPhone = Boolean(nextRef.current?.offsetParent);
     flushSync(() => {
       setPickedDay(day);
       setPickedStart(time.start);
-      setStage("details");
+      if (!isPhone) goTo("details", 1);
     });
+    if (isPhone) return;
 
-    if (backRef.current?.offsetParent) {
-      rootRef.current?.parentElement?.scrollTo({ top: 0 });
-      summaryRef.current?.focus({ preventScroll: true });
+    if (!timesRef.current?.offsetParent) {
+      startAt(summaryRef.current);
     } else if (!form.name && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
       nameRef.current?.focus({ preventScroll: true });
     }
   }
 
-  function backToTimes() {
-    flushSync(() => setStage("time"));
-    timesRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus();
+  function goBack(to: "day" | "time") {
+    flushSync(() => goTo(to, -1));
+    const choices = (to === "day" ? daysRef : timesRef).current?.querySelector(`.${to === "day" ? styles.weeks : styles.times}`);
+    choices?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
   }
 
   function changeTimeZone(next: string) {
@@ -167,7 +224,8 @@ export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentPr
     setBrowsedMonth(null);
     setPickedDay(null);
     setPickedStart(null);
-    setStage("time");
+    setStage("day");
+    setDirection(0);
     setForm((current) => ({ ...current, notes: "" }));
     retry();
   }
@@ -206,7 +264,7 @@ export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentPr
       setSubmission({ status: isTaken ? "taken" : "failed" });
       if (isTaken) {
         setPickedStart(null);
-        setStage("time");
+        goTo("time", -1);
       }
     }
   }
@@ -218,6 +276,14 @@ export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentPr
       </div>
     );
   }
+
+  // What the phone's button says at each step: what to do first, then what it takes along.
+  const next =
+    stage === "details"
+      ? { label: isSending ? "Booking" : "Book call", detail: null, isReady: Boolean(picked) }
+      : stage === "time" && !picked
+        ? { label: day ? "Pick a time" : "Finding times", detail: null, isReady: false }
+        : { label: day ? "Next" : "Finding times", detail: stage === "day" ? day && formatDay(day) : range, isReady: Boolean(day) };
 
   const mailAction = (
     <a href={MAIL_HREF} className={styles.action} aria-label="Write an email">
@@ -259,8 +325,13 @@ export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentPr
           </div>
         </section>
       ) : (
-        <div className={styles.board} data-stage={stage} data-empty={isEmpty || undefined}>
-          <section className={styles.dayPanel} aria-label="Day">
+        <div
+          className={styles.board}
+          data-stage={stage}
+          data-empty={isEmpty || undefined}
+          style={{ "--from": direction } as CSSProperties}
+        >
+          <section ref={daysRef} className={styles.dayPanel} aria-label="Day">
             <div className={styles.strip}>
               <div className={styles.lengths} role="group" aria-label="Call length">
                 {[...calls]
@@ -313,17 +384,10 @@ export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentPr
                 weekStart={weekStart}
                 today={today}
                 availability={availability}
-                lengthInMinutes={lengthInMinutes}
                 selectedDay={day}
-                markedHour={previewHour ?? picked?.hour ?? null}
                 onSelect={pickDay}
               />
             </div>
-            {isEmpty ? null : (
-              <p className={styles.legend}>
-                Each square is {squareHours === 1 ? "an hour" : "two hours"}, lit when it&apos;s open.
-              </p>
-            )}
           </section>
 
           {isEmpty ? (
@@ -339,9 +403,18 @@ export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentPr
                   <TimeZonePicker value={timeZone} at={dayTimes[0]?.start ?? openedAt} onChange={changeTimeZone} />
                 </div>
                 <div className={styles.panelHead}>
-                  <h3 className={styles.panelTitle} data-waiting={!day || undefined} aria-live="polite">
+                  <h3
+                    ref={dayTitleRef}
+                    className={styles.panelTitle}
+                    data-waiting={!day || undefined}
+                    tabIndex={-1}
+                    aria-live="polite"
+                  >
                     {day ? formatDay(day) : "Finding times"}
                   </h3>
+                  <button type="button" className={`text-link ${styles.back}`} aria-label="Change day" onClick={() => goBack("day")}>
+                    Change
+                  </button>
                 </div>
                 {submission.status === "taken" ? (
                   <p className={styles.notice} role="alert">
@@ -358,7 +431,6 @@ export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentPr
                     hour12={hour12}
                     selected={picked?.start ?? null}
                     onSelect={pickTime}
-                    onPreview={setPreviewHour}
                   />
                 ) : (
                   <div className={styles.times} data-pairs="" data-waiting="" aria-hidden="true">
@@ -372,7 +444,7 @@ export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentPr
                 )}
               </section>
 
-              <form className={styles.detailsPanel} aria-label="Your details" noValidate onSubmit={(event) => void book(event)}>
+              <form ref={formRef} className={styles.detailsPanel} aria-label="Your details" noValidate onSubmit={(event) => void book(event)}>
                 <div className={styles.strip}>
                   {call && call.locations.length > 1 ? (
                     <label className={styles.zone}>
@@ -404,7 +476,7 @@ export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentPr
                       </>
                     )}
                   </h3>
-                  <button ref={backRef} type="button" className={`text-link ${styles.back}`} onClick={backToTimes}>
+                  <button type="button" className={`text-link ${styles.back}`} aria-label="Change time" onClick={() => goBack("time")}>
                     Change
                   </button>
                 </div>
@@ -417,9 +489,16 @@ export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentPr
                       type="text"
                       name="name"
                       autoComplete="name"
+                      enterKeyHint={form.email ? undefined : "next"}
                       maxLength={160}
                       value={form.name}
                       onChange={(event) => setForm({ ...form, name: event.target.value })}
+                      onKeyDown={(event) => {
+                        // Enter goes on to the email rather than complaining that it is missing.
+                        if (event.key !== "Enter" || form.email) return;
+                        event.preventDefault();
+                        emailRef.current?.focus();
+                      }}
                     />
                   </label>
                   <label className={styles.field} data-invalid={emailMissing || undefined}>
@@ -478,15 +557,7 @@ export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentPr
                   }
                 >
                   {picked ? (
-                    <>
-                      <BookingButtonAscii key={`field-${isSending}`} className={styles.actionField} clearance="text" quietQuery={QUIET_FIELD_QUERY} directional glitch />
-                      <GlitchText key={`label-${isSending}`} className={styles.actionLabel} text={isSending ? "Booking" : "Book call"} seed={31} />
-                      {isSending ? (
-                        <span className={styles.wait} aria-hidden="true" />
-                      ) : (
-                        <GlitchText className={styles.actionMark} text="→" seed={33} />
-                      )}
-                    </>
+                    <ActionFace label={isSending ? "Booking" : "Book call"} isWaiting={isSending} />
                   ) : (
                     <span className={styles.actionLabel}>Pick a time</span>
                   )}
@@ -494,6 +565,27 @@ export function CalBookingOverlayContent({ calLink }: CalBookingOverlayContentPr
               </form>
             </>
           )}
+        </div>
+      )}
+
+      {isBroken || isEmpty ? null : (
+        <div className={styles.next}>
+          {/* Never `type="submit"`: it would send the form with the very press that opens it. */}
+          <button
+            ref={nextRef}
+            type="button"
+            className={styles.action}
+            disabled={!next.isReady}
+            aria-disabled={isSending || undefined}
+            aria-label={next.detail ? `${next.label}, ${next.detail}` : next.label}
+            onClick={goOn}
+          >
+            {next.isReady ? (
+              <ActionFace label={next.label} detail={next.detail} isWaiting={isSending} />
+            ) : (
+              <span className={styles.actionLabel}>{next.label}</span>
+            )}
+          </button>
         </div>
       )}
     </div>

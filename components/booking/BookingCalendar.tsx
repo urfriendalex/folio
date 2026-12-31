@@ -3,8 +3,6 @@ import {
   buildMonth,
   formatDay,
   formatMonth,
-  getBucketFill,
-  getHourBuckets,
   getWeekdays,
   type Availability,
 } from "./bookingTime";
@@ -17,36 +15,27 @@ type BookingCalendarProps = {
   today: string;
   /** `null` while Cal is still answering. */
   availability: Availability | null;
-  lengthInMinutes: number;
   selectedDay: string | null;
-  /** The hour to mark on the selected day: the picked time, or the one under the pointer. */
-  markedHour: number | null;
   onSelect: (dayKey: string) => void;
 };
 
-const WAITING_SPAN = { firstHour: 9, lastHour: 16 };
-
-/** A month where every open day shows its hours: one square per hour, lit when there is time to talk. */
+/** One month. Days with an open time are lit and can be pressed; the rest stay in the background. */
 export function BookingCalendar({
   monthKey,
   weekStart,
   today,
   availability,
-  lengthInMinutes,
   selectedDay,
-  markedHour,
   onSelect,
 }: BookingCalendarProps) {
   const weeks = buildMonth(monthKey, weekStart);
-  const buckets = getHourBuckets(availability ?? WAITING_SPAN);
   const tabStop =
     selectedDay?.startsWith(monthKey) ? selectedDay : availability?.openDays.find((dayKey) => dayKey.startsWith(monthKey));
 
   return (
     <table
       className={styles.month}
-      data-waiting={!availability}
-      data-dense={buckets.length > 8 || undefined}
+      aria-busy={!availability}
       aria-label={formatMonth(monthKey)}
       onKeyDown={moveFocus}
     >
@@ -59,7 +48,7 @@ export function BookingCalendar({
           ))}
         </tr>
       </thead>
-      {/* A new month is a new body: its strips light up again, corner to corner. */}
+      {/* A new month is a new body: its open days light up again, corner to corner. */}
       <tbody key={monthKey}>
         {weeks.map((week, row) => (
           <tr key={row}>
@@ -69,25 +58,20 @@ export function BookingCalendar({
               const times = availability?.days[dayKey] ?? [];
               const isSelected = dayKey === selectedDay;
               const number = (
-                <span className={styles.dayNumber} data-today={dayKey === today || undefined}>
+                <span
+                  className={styles.dayNumber}
+                  data-today={dayKey === today || undefined}
+                  data-waiting={(!availability && dayKey >= today) || undefined}
+                  style={{ "--wave": row + column } as CSSProperties}
+                >
                   {Number(dayKey.slice(8))}
                 </span>
               );
-              const wave = { "--wave": row + column } as CSSProperties;
 
               if (!times.length) {
                 return (
                   <td key={column}>
-                    <span className={styles.day} style={wave}>
-                      {number}
-                      {!availability && dayKey >= today ? (
-                        <span className={styles.hours} aria-hidden="true">
-                          {buckets.map(({ from }) => (
-                            <i key={from} />
-                          ))}
-                        </span>
-                      ) : null}
-                    </span>
+                    <span className={styles.day}>{number}</span>
                   </td>
                 );
               }
@@ -97,7 +81,6 @@ export function BookingCalendar({
                   <button
                     type="button"
                     className={styles.day}
-                    style={wave}
                     aria-label={`${formatDay(dayKey, "long")}, ${times.length} open ${times.length === 1 ? "time" : "times"}`}
                     aria-pressed={isSelected}
                     aria-current={dayKey === today ? "date" : undefined}
@@ -105,22 +88,6 @@ export function BookingCalendar({
                     onClick={() => onSelect(dayKey)}
                   >
                     {number}
-                    <span className={styles.hours} aria-hidden="true">
-                      {buckets.map((bucket) => (
-                        <i
-                          key={bucket.from}
-                          data-open={getBucketFill(times, bucket, lengthInMinutes)}
-                          data-marked={
-                            isSelected &&
-                            markedHour !== null &&
-                            markedHour >= bucket.from &&
-                            markedHour < bucket.from + bucket.hours
-                              ? ""
-                              : undefined
-                          }
-                        />
-                      ))}
-                    </span>
                   </button>
                 </td>
               );

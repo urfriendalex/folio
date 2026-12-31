@@ -13,20 +13,13 @@ export type Availability = {
   days: Record<string, OpenTime[]>;
   /** Days with at least one open time, in order. */
   openDays: string[];
-  /** Earliest and latest hour that is open on any day: the span of the strip under each date. */
-  firstHour: number;
-  lastHour: number;
   /** Minutes past the hour that calls start on, e.g. `[0, 30]`. */
   minutes: number[];
   /** How many different hours the fullest day has. */
   maxHoursPerDay: number;
 };
 
-export type HourBucket = { from: number; hours: number };
-
 const DAY_MS = 86_400_000;
-/** A longer strip folds two hours into one square, so it still fits under a date on a phone. */
-const MAX_HOUR_SQUARES = 12;
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
@@ -122,8 +115,6 @@ export function getWeekStart(locale: string): number {
 export function readAvailability(slots: CalSlotMap, timeZone: string, now: number): Availability {
   const days: Record<string, OpenTime[]> = {};
   const minutes = new Set<number>();
-  let firstHour = 24;
-  let lastHour = -1;
 
   for (const { start } of Object.values(slots).flat()) {
     const time = Date.parse(start);
@@ -131,8 +122,6 @@ export function readAvailability(slots: CalSlotMap, timeZone: string, now: numbe
     const { dayKey, hour, minute } = readClock(time, timeZone);
     (days[dayKey] ??= []).push({ start: time, hour, minute });
     minutes.add(minute);
-    firstHour = Math.min(firstHour, hour);
-    lastHour = Math.max(lastHour, hour);
   }
 
   for (const times of Object.values(days)) times.sort((a, b) => a.start - b.start);
@@ -140,26 +129,9 @@ export function readAvailability(slots: CalSlotMap, timeZone: string, now: numbe
   return {
     days,
     openDays: Object.keys(days).sort(),
-    firstHour: lastHour < 0 ? 9 : firstHour,
-    lastHour: lastHour < 0 ? 16 : lastHour,
     minutes: [...minutes].sort((a, b) => a - b),
     maxHoursPerDay: Math.max(0, ...Object.values(days).map((times) => new Set(times.map(({ hour }) => hour)).size)),
   };
-}
-
-export function getHourBuckets({ firstHour, lastHour }: Pick<Availability, "firstHour" | "lastHour">): HourBucket[] {
-  const hours = lastHour - firstHour + 1 > MAX_HOUR_SQUARES ? 2 : 1;
-  const from = firstHour - (firstHour % hours);
-  return Array.from({ length: Math.ceil((lastHour - from + 1) / hours) }, (_, index) => ({
-    from: from + index * hours,
-    hours,
-  }));
-}
-
-export function getBucketFill(times: OpenTime[], bucket: HourBucket, lengthInMinutes: number): "none" | "some" | "all" {
-  const open = times.filter(({ hour }) => hour >= bucket.from && hour < bucket.from + bucket.hours).length;
-  if (!open) return "none";
-  return open >= (60 / lengthInMinutes) * bucket.hours ? "all" : "some";
 }
 
 /** `January 2027` */
